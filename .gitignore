@@ -1,0 +1,9 @@
+# raw GRID data (never commit)
+*.zst
+*.jsonl
+grid-data/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/workspace.xml
+.idea/shelf/

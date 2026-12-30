@@ -1,0 +1,428 @@
+const $ = (s) => document.querySelector(s);
+const pct = (v, d = 0) => (v == null ? "—" : (v * 100).toFixed(d) + "%");
+const num = (v, d = 1) => (v == null ? "—" : Number(v).toFixed(d));
+const titleCase = (s) => String(s || "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DISPLAY_TEAM = { "MIBR (1)": "MIBR" };
+const teamName = (t) => DISPLAY_TEAM[t] || t;
+
+const LAYERS = {
+  attack: [
+    { key: "plant", label: "Plants", color: "#ffb454" },
+    { key: "firstkill", label: "First bloods", color: "#c9f450" },
+    { key: "death", label: "Deaths", color: "#ff6d6d" },
+    { key: "util", label: "Utility casts", color: "#55d6ff" },
+  ],
+  defense: [
+    { key: "opp_plant", label: "Opponent plants", color: "#ffb454" },
+    { key: "firstkill", label: "First bloods", color: "#c9f450" },
+    { key: "death", label: "Deaths", color: "#ff6d6d" },
+    { key: "util", label: "Utility casts", color: "#55d6ff" },
+  ],
+};
+
+const state = { team: "NRG", map: "fracture", side: "attack", layer: "plant" };
+let DATA = null;
+let mapImgReady = false;
+
+function colorOf(layer) {
+  const all = [...LAYERS.attack, ...LAYERS.defense];
+  return (all.find((l) => l.key === layer) || { color: "#c9f450" }).color;
+}
+
+function disp(nx, ny) {
+  const b = (DATA.maps[state.map] && DATA.maps[state.map].bbox) || [0, 0, 1, 1];
+  return [b[0] + nx * (b[2] - b[0]), b[1] + ny * (b[3] - b[1])];
+}
+
+function heatEntries(markers) {
+  return Object.entries(markers || {})
+    .map(([k, v]) => {
+      const [ix, iy] = k.split(",").map(Number);
+      return { ix, iy, v };
+    })
+    .filter((d) => Number.isFinite(d.ix) && Number.isFinite(d.iy) && d.v > 0);
+}
+
+function peakCluster(grid, gridN) {
+  const entries = heatEntries(grid);
+  if (!entries.length) return null;
+  const total = entries.reduce((s, e) => s + e.v, 0);
+  let top = entries[0];
+  for (const e of entries) if (e.v > top.v || (e.v === top.v && e.iy < top.iy)) top = e;
+  let cluster = 0;
+  for (const e of entries) {
+    if (Math.max(Math.abs(e.ix - top.ix), Math.abs(e.iy - top.iy)) <= 3) cluster += e.v;
+  }
+  const nx = (top.ix + 0.5) / gridN;
+  const ny = (top.iy + 0.5) / gridN;
+  const ns = ny < 0.38 ? "north" : ny > 0.62 ? "south" : "";
+  const ew = nx < 0.38 ? "west" : nx > 0.62 ? "east" : "";
+  let dir = [ns, ew].filter(Boolean).join("-");
+  if (!dir) dir = "the center";
+  return { top, total, cluster, share: cluster / total, dir, nx, ny, cells: entries.length };
+}
+
+function baseline(team, map, side) {
+  const c9 = DATA.teams["Cloud9"]?.[map];
+  if (!c9) return null;
+  return c9[side]?.winRate ?? null;
+}
+
+function kpi(label, value, small, bottom, cls = "") {
+  return `<div class="kpi ${cls}"><div class="k">${esc(label)}</div><div class="v">${value}${small ? `<small>${small}</small>` : ""}</div><div class="b">${bottom || ""}</div></div>`;
+}
+
+function renderKpis(t, side) {
+  const base = baseline(state.team, state.map, side);
+  const fb = t.firstBlood;
+  const c9line = base == null ? "" : state.team === "Cloud9" ? " · self-scout" : ` · C9 ${pct(base)}`;
+  if (side === "attack") {
+    const a = t.attack;
+    $("#kpis").innerHTML = [
+      kpi("Attack win rate", pct(a.winRate), "", `<b>${a.wins}W</b> of <b>${a.rounds}</b>${c9line}`, "hot"),
+      kpi("Plant rate", pct(a.plantRate), "", `<b>${a.plants}</b> plants · avg <b>${num(a.avgPlantTime)}s</b>`, "warn"),
+      kpi("Post-plant win", pct(a.postPlantRate), "", `<b>${a.postPlantWins ?? Math.round((a.postPlantRate || 0) * a.plants)}W</b> of <b>${a.plants}</b> plants`, "cool"),
+      kpi("First-blood rate", pct(fb.gotRate), "", `<b>${pct(fb.winAfterGot)}</b> after FK · <b>${pct(fb.winAfterLost)}</b> after losing it`, ""),
+    ].join("");
+  } else {
+    const d = t.defense;
+    const fbDef = d.rounds ? d.firstBloods / d.rounds : null;
+    $("#kpis").innerHTML = [
+      kpi("Defense win rate", pct(d.winRate), "", `<b>${d.wins}W</b> of <b>${d.rounds}</b>${c9line}`, "hot"),
+      kpi("Opp. plant rate", pct(d.oppPlantRate), "", `<b>${d.oppPlants}</b> plants in <b>${d.rounds}</b> rounds`, "warn"),
+      kpi("Retake rate", pct(d.retakeRate), "", `<b>${d.retakeWins ?? Math.round((d.retakeRate || 0) * d.oppPlants)}W</b> of <b>${d.oppPlants}</b> planted rounds`, "cool"),
+      kpi("Def. first bloods", pct(fbDef), "", `<b>${d.firstBloods}</b> first kills · avg <b>${num(fb.avgTime)}s</b>`, ""),
+    ].join("");
+  }
+}
+
+function drawMap(t, side, layer) {
+  const canvas = $("#heat");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const mapMeta = DATA.maps[state.map];
+  const img = $("#map-img");
+  const src = `img/maps/${mapMeta.slug}.png`;
+  if (!img.dataset.slug || img.dataset.slug !== mapMeta.slug) {
+    img.dataset.slug = mapMeta.slug;
+    mapImgReady = false;
+    img.onload = () => { mapImgReady = true; drawMap(currentTeamMap(), state.side, state.layer); };
+    img.src = src;
+  }
+
+  const sk = side === "attack" ? "attacker" : "defender";
+  const grid = t.markers?.[`${sk}:${layer}`] || {};
+  const gridN = DATA.meta.grid;
+  const peak = peakCluster(grid, gridN);
+  const color = colorOf(layer);
+  const empty = $("#map-empty");
+  const tag = $("#hot-tag");
+  if (!peak) {
+    empty.style.display = "flex";
+    tag.style.display = "none";
+    $("#marks-count").textContent = "0 marks";
+    $("#map-foot").textContent = "No marks for this layer in this sample. Try another layer or map.";
+    return;
+  }
+  empty.style.display = "none";
+
+  // soft heat blobs
+  const bb = mapMeta.bbox || [0, 0, 1, 1];
+  const spanX = bb[2] - bb[0], spanY = bb[3] - bb[1];
+  ctx.globalCompositeOperation = "lighter";
+  for (const e of heatEntries(grid)) {
+    const dp = disp((e.ix + 0.5) / gridN, (e.iy + 0.5) / gridN);
+    const cx = dp[0] * W;
+    const cy = dp[1] * H;
+    const weight = Math.pow(e.v / peak.top.v, 0.62);
+    const r = (W * Math.min(spanX, spanY) / gridN) * (1.6 + 1.5 * weight);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, hexA(color, 0.42 + 0.4 * weight));
+    g.addColorStop(0.45, hexA(color, 0.16 + 0.2 * weight));
+    g.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // crisp mark counts at cell centers for sparse datasets
+  ctx.font = "600 11px ui-monospace,Menlo,monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const e of heatEntries(grid)) {
+    if (e.v < Math.max(2, peak.top.v * 0.45)) continue;
+    const dp = disp((e.ix + 0.5) / gridN, (e.iy + 0.5) / gridN);
+    const cx = dp[0] * W;
+    const cy = dp[1] * H;
+    ctx.fillStyle = "rgba(9,13,10,.55)";
+    ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#eef5ea";
+    ctx.fillText(String(e.v), cx, cy + 0.5);
+  }
+  // peak ring
+  const pdp = disp(peak.nx, peak.ny);
+  const px = pdp[0] * W;
+  const py = pdp[1] * H;
+  ctx.strokeStyle = hexA(color, 0.95);
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(px, py, 24, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px - 32, py); ctx.lineTo(px - 16, py); ctx.moveTo(px + 16, py); ctx.lineTo(px + 32, py);
+  ctx.moveTo(px, py - 32); ctx.lineTo(px, py - 16); ctx.moveTo(px, py + 16); ctx.lineTo(px, py + 32); ctx.stroke();
+
+  tag.style.display = "block";
+  tag.style.left = `${pdp[0] * 100}%`;
+  tag.style.top = `${pdp[1] * 100}%`;
+  tag.style.color = color;
+  tag.style.borderColor = hexA(color, 0.75);
+  tag.textContent = `PEAK · ${peak.dir.toUpperCase()} · ${pct(peak.share)}`;
+
+  $("#marks-count").textContent = `${peak.total} marks · ${peak.cells} cells`;
+  const label = layerLabel(side, layer).toLowerCase();
+  $("#map-foot").innerHTML = `${peak.total} ${label} plotted in ${peak.cells} occupied cells. The hottest cluster sits <b style="color:#e9f1ea">${esc(peak.dir)}</b> and holds <b style="color:#e9f1ea">${pct(peak.share)}</b> of the marks. Bin size: 1/${gridN} of the radar frame.`;
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function layerLabel(side, layer) {
+  return (LAYERS[side].find((l) => l.key === layer) || { label: titleCase(layer) }).label;
+}
+
+function currentTeamMap() {
+  return DATA.teams[state.team][state.map];
+}
+
+function renderLayers() {
+  const t = currentTeamMap();
+  $("#layer-list").innerHTML = LAYERS[state.side].map((l) => {
+    const sk = state.side === "attack" ? "attacker" : "defender";
+    const grid = t.markers?.[`${sk}:${l.key}`] || {};
+    const count = Object.values(grid).reduce((s, v) => s + v, 0);
+    return `<button type="button" class="layer ${l.key === state.layer ? "on" : ""}" data-layer="${l.key}">
+      <span class="dot" style="background:${l.color}"></span>${esc(l.label)}<span class="cnt">${count}</span></button>`;
+  }).join("");
+  $("#layer-list").querySelectorAll(".layer").forEach((b) => b.addEventListener("click", () => {
+    state.layer = b.dataset.layer;
+    syncHash();
+    render();
+  }));
+}
+
+function renderTiming(t, side) {
+  const bins = side === "attack" ? DATA.meta.binsPlant : DATA.meta.binsFk;
+  const vals = side === "attack" ? t.plantTiming : t.fkTiming;
+  const labels = bins.slice(0, -1).map((b, i) => `${b}–${bins[i + 1] === 9999 ? "∞" : bins[i + 1]}`);
+  const max = Math.max(1, ...vals);
+  $("#timing-title").textContent = side === "attack" ? "Plant timing" : "First-blood timing";
+  $("#timing-unit").textContent = "seconds from freeze-time start";
+  $("#timing-chart").innerHTML = vals.map((v, i) => `<div class="cbar" title="${labels[i]}s: ${v} rounds">
+      <span class="n">${v || ""}</span>
+      <div class="bar" style="height:${Math.max(2, (v / max) * 82)}%"></div>
+      <span class="x">${labels[i].split("–")[0]}</span></div>`).join("");
+}
+
+function renderUtil(t, side) {
+  const util = t.util?.[side] || {};
+  const entries = Object.entries(util).slice(0, 6);
+  const max = Math.max(1, ...entries.map(([, v]) => v));
+  const sum = entries.reduce((s, [, v]) => s + v, 0);
+  $("#util-total").textContent = `top ${entries.length} · ${sum} casts`;
+  $("#util-bars").innerHTML = entries.length
+    ? entries.map(([k, v]) => `<div class="ubar"><span class="u" title="${esc(k)}">${esc(titleCase(k))}</span><span class="track"><span class="fill" style="width:${(v / max) * 100}%;display:block"></span></span><span class="num">${v}</span></div>`).join("")
+    : `<div class="fine">No ability-cast rows joined for this sample.</div>`;
+}
+
+function renderPlayers(t) {
+  const rows = t.players.slice(0, 6).map((p) => {
+    const agents = Object.entries(p.agents).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a, n]) => `<span class="agent">${esc(a)}${n > 1 ? " ×" + n : ""}</span>`).join("");
+    return `<tr><td class="pname">${esc(p.name)}</td><td><span class="agents">${agents}</span></td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.kd.toFixed(2)}</td><td>${p.firstKills}</td><td>${p.firstDeaths}</td><td>${p.plants}</td></tr>`;
+  }).join("");
+  $("#player-table").innerHTML = `<thead><tr><th>Player</th><th>Agents</th><th>K</th><th>D</th><th>K/D</th><th>FK</th><th>FD</th><th>Plant</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+function peakFor(t, side) {
+  const layer = side === "attack" ? "plant" : "death";
+  const sk = side === "attack" ? "attacker" : "defender";
+  return peakCluster(t.markers?.[`${sk}:${layer}`] || {}, DATA.meta.grid);
+}
+
+function renderInsights(t, side) {
+  const a = t.attack, d = t.defense, fb = t.firstBlood;
+  const pk = peakFor(t, side);
+  const hotLine = pk
+    ? `The hottest ${side === "attack" ? "plant" : "death"} cluster sits <b>${esc(pk.dir)}</b> and holds <b>${pct(pk.share)}</b> of the marks.`
+    : "No positional cluster in this sample yet.";
+  let cards;
+  if (side === "attack") {
+    const tempo = a.avgPlantTime == null ? "an unknown tempo" : a.avgPlantTime < 95 ? "a fast tempo" : a.avgPlantTime > 112 ? "a patient, late timing" : "a measured tempo";
+    cards = [
+      ["PLANT TEMPO", `Plants in <b>${pct(a.plantRate)}</b> of attack rounds, averaging a plant at <b>${num(a.avgPlantTime)}s</b> — ${tempo}.`],
+      ["POST-PLANT", `Turns <b>${pct(a.postPlantRate)}</b> of plants into round wins across <b>${a.plants}</b> plants.`],
+      ["FIRST BLOOD", `Takes first blood in <b>${pct(fb.gotRate)}</b> of rounds. Wins <b>${pct(fb.winAfterGot)}</b> when they get it, <b>${pct(fb.winAfterLost)}</b> when they lose it.`],
+      ["HOT ZONE", hotLine],
+    ];
+  } else {
+    cards = [
+      ["PLANT EXPOSURE", `Opponents plant in <b>${pct(d.oppPlantRate)}</b> of defense rounds (<b>${d.oppPlants}</b> plants).`],
+      ["RETAKES", `Converts <b>${pct(d.retakeRate)}</b> of opponent plants into round wins.`],
+      ["FIRST BLOOD", `Takes the opening duel in <b>${d.firstBloods}</b> defense rounds; overall first-blood rate is <b>${pct(fb.gotRate)}</b>, win rate <b>${pct(fb.winAfterGot)}</b> after it.`],
+      ["HOT ZONE", hotLine],
+    ];
+  }
+  $("#insights").innerHTML = cards.map(([t1, body]) => `<div class="insight"><div class="t">${esc(t1)}</div><p>${body}</p></div>`).join("");
+}
+
+function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + "%"; }
+
+function renderBrief(t, side) {
+  const a = t.attack, d = t.defense, fb = t.firstBlood;
+  const util = Object.entries(t.util?.[side] || {}).slice(0, 3).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ") || "n/a";
+  const pk = peakFor(t, side);
+  const lines = [
+    `SCOUT CARD — ${teamName(state.team)} on ${DATA.maps[state.map].name} (${side.toUpperCase()})`,
+    `Sample: ${t.rounds} rounds across ${t.games} games · 2025 VCT Americas (GRID).`,
+    ``,
+    `Attack: ${pct(a.winRate)} round win rate · plant ${pct(a.plantRate)} · plant at ${num(a.avgPlantTime)}s · post-plant ${pct(a.postPlantRate)}.`,
+    `Defense: ${pct(d.winRate)} round win rate · opp plant ${pct(d.oppPlantRate)} · retake ${pct(d.retakeRate)}.`,
+    `First blood: ${pct(fb.gotRate)} of rounds · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after losing it.`,
+    `Peak ${side === "attack" ? "plant" : "death"} cluster: ${pk ? pk.dir + " (" + boxScore(pk.share) + " of marks)" : "n/a"}.`,
+    `Top ${side} utility: ${util}.`,
+    ``,
+    `First-pass read from GRID event data — describes this sample, not a match prediction.`,
+  ];
+  $("#brief").textContent = lines.join("\n");
+}
+
+function renderHeader(t, side) {
+  const mapName = DATA.maps[state.map].name;
+  $("#title").innerHTML = `${esc(teamName(state.team))} <span class="on">on</span> ${esc(mapName)}`;
+  const sideRounds = side === "attack" ? t.attack.rounds : t.defense.rounds;
+  $("#subline").textContent = `${sideRounds} ${side} rounds · ${t.games} games in sample · ${t.rounds} total rounds on this map`;
+  $("#side-stamp").textContent = side.toUpperCase();
+  $("#sample-note").textContent = `${t.rounds} rounds · ${t.games} games on ${mapName}`;
+  $("#layer-title").textContent = layerLabel(side, state.layer);
+  $("#legend").innerHTML = `<i style="background:${colorOf(state.layer)}"></i>${esc(layerLabel(side, state.layer))}`;
+}
+
+function render() {
+  const t = currentTeamMap();
+  const side = state.side;
+  // guard layer validity
+  if (!LAYERS[side].some((l) => l.key === state.layer)) state.layer = side === "attack" ? "plant" : "opp_plant";
+  renderHeader(t, side);
+  renderKpis(t, side);
+  renderLayers();
+  drawMap(t, side, state.layer);
+  renderTiming(t, side);
+  renderUtil(t, side);
+  renderPlayers(t);
+  renderInsights(t, side);
+  renderBrief(t, side);
+}
+
+function populateSelects() {
+  const teamSel = $("#team-sel");
+  const teams = Object.keys(DATA.teams).sort((a, b) => {
+    if (a === "Cloud9") return 1;
+    if (b === "Cloud9") return -1;
+    return teamName(a).localeCompare(teamName(b));
+  });
+  teamSel.innerHTML = teams.map((t) => `<option value="${esc(t)}">${esc(teamName(t))}${t === "Cloud9" ? " (self)" : ""}</option>`).join("");
+  if (!DATA.teams[state.team]) state.team = teams[0];
+  teamSel.value = state.team;
+  teamSel.addEventListener("change", () => {
+    state.team = teamSel.value;
+    populateMaps();
+    state.side = "attack";
+    state.layer = "plant";
+    syncHash();
+    render();
+  });
+  populateMaps();
+}
+
+function populateMaps() {
+  const mapSel = $("#map-sel");
+  const maps = Object.entries(DATA.teams[state.team]).sort((a, b) => b[1].rounds - a[1].rounds).map(([m]) => m);
+  mapSel.innerHTML = maps.map((m) => `<option value="${esc(m)}">${esc(DATA.maps[m].name)} · ${DATA.teams[state.team][m].rounds} rounds</option>`).join("");
+  if (!DATA.teams[state.team][state.map]) state.map = maps[0];
+  mapSel.value = state.map;
+  mapSel.onchange = () => {
+    state.map = mapSel.value;
+    syncHash();
+    render();
+  };
+}
+
+function bindControls() {
+  document.querySelectorAll("#side-seg button").forEach((b) => b.addEventListener("click", () => {
+    state.side = b.dataset.side;
+    state.layer = state.side === "attack" ? "plant" : "opp_plant";
+    document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x === b));
+    syncHash();
+    render();
+  }));
+  $("#copy-btn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("#brief").textContent);
+      toast("Scout brief copied");
+    } catch {
+      toast("Select the brief text to copy");
+    }
+  });
+}
+
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+function syncHash() {
+  try {
+    const q = new URLSearchParams({ team: state.team, map: state.map, side: state.side, layer: state.layer });
+    history.replaceState(null, "", "#" + q.toString());
+  } catch {}
+}
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("team") && DATA.teams[h.get("team")]) state.team = h.get("team");
+  if (h.get("map") && DATA.teams[state.team]?.[h.get("map")]) state.map = h.get("map");
+  if (h.get("side") === "defense" || h.get("side") === "attack") state.side = h.get("side");
+  if (h.get("layer") && LAYERS[state.side].some((l) => l.key === h.get("layer"))) state.layer = h.get("layer");
+}
+
+async function init() {
+  try {
+    DATA = await (await fetch("data/scout.json")).json();
+  } catch (e) {
+    document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
+    return;
+  }
+  $("#scope-series").textContent = DATA.meta.series;
+  $("#scope-maps").textContent = DATA.meta.maps;
+  $("#scope-rounds").textContent = DATA.meta.rounds;
+  readHash();
+  if (!DATA.teams[state.team]) state.team = "NRG";
+  populateSelects();
+  populateMaps();
+  document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
+  bindControls();
+  render();
+}
+
+init().catch((err) => {
+  console.error(err);
+  document.body.innerHTML = '<p style="padding:2rem;color:#f5f7f6">Could not load scout data. Run the local server from the repo root.</p>';
+});

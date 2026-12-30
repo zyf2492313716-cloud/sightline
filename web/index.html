@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline — VALORANT scouting desk for Cloud9</title>
+<meta name="description" content="Turn GRID VALORANT event feeds into an opponent scout card: plant maps, first-blood timing, retake rates, utility fingerprints and player form. Built for the Cloud9 x JetBrains Sky's The Limit Hackathon.">
+<meta property="og:title" content="Sightline — VALORANT scouting desk">
+<meta property="og:description" content="Opponent scout cards from real GRID event data: where they plant, when they strike, how they convert.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><i></i></span>
+    <span class="brand-text">SIGHTLINE</span>
+    <span class="brand-sub">C9 VALORANT SCOUT DESK</span>
+  </div>
+  <div class="topmeta">
+    <span class="pill">2025 VCT AMERICAS</span>
+    <span class="topnote">inspected with JetBrains IDEA</span>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="rail">
+    <div class="rail-block">
+      <div class="label">Scout target</div>
+      <label class="field"><span>Opponent</span><select id="team-sel"></select></label>
+      <label class="field"><span>Map</span><select id="map-sel"></select></label>
+      <div class="field-note" id="sample-note"></div>
+    </div>
+
+    <div class="rail-block">
+      <div class="label">Side of the map</div>
+      <div class="seg" id="side-seg" role="group" aria-label="Side">
+        <button type="button" data-side="attack" class="on">ATTACK</button>
+        <button type="button" data-side="defense">DEFENSE</button>
+      </div>
+    </div>
+
+    <div class="rail-block">
+      <div class="label">Map layer</div>
+      <div id="layer-list" class="layers"></div>
+    </div>
+
+    <div class="rail-block scope">
+      <div class="label">Data scope</div>
+      <div class="scope-row"><b id="scope-series">19</b><span>Cloud9 series</span></div>
+      <div class="scope-row"><b id="scope-maps">10</b><span>maps</span></div>
+      <div class="scope-row"><b id="scope-rounds">965</b><span>rounds parsed</span></div>
+      <p class="fine">GRID event feeds for Cloud9's 2025 VCT Americas season. Raw feeds are never committed; this page loads aggregate counts and 36×36 heat bins only.</p>
+    </div>
+  </aside>
+
+  <section class="board">
+    <div class="board-head">
+      <div>
+        <div class="eyebrow">SCOUT CARD <span class="slash">/</span> OPPONENT PROFILE</div>
+        <h1 id="title">NRG <span class="on">on</span> Fracture</h1>
+        <div class="subline" id="subline">—</div>
+      </div>
+      <div class="side-stamp" id="side-stamp">ATTACK</div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="map-card panel">
+      <div class="panel-head">
+        <div><span class="label">Heatmap</span><b id="layer-title">Plants</b></div>
+        <div class="map-tools">
+          <span class="legend" id="legend"></span>
+          <span class="marks" id="marks-count"></span>
+        </div>
+      </div>
+      <div class="map-stage" id="map-stage">
+        <img id="map-img" alt="Map radar" draggable="false">
+        <canvas id="heat" width="720" height="720"></canvas>
+        <div class="hot-tag" id="hot-tag"></div>
+        <div class="map-empty" id="map-empty">No marks for this layer in the sample yet.</div>
+      </div>
+      <div class="map-foot" id="map-foot">—</div>
+    </div>
+
+    <div class="two">
+      <div class="panel timing">
+        <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds</span></div>
+        <div id="timing-chart" class="chart"></div>
+      </div>
+      <div class="panel utils">
+        <div class="panel-head"><div><span class="label">Utility fingerprint</span><b>Most-cast abilities</b></div><span class="unit" id="util-total"></span></div>
+        <div id="util-bars" class="ubars"></div>
+      </div>
+    </div>
+
+    <div class="panel players">
+      <div class="panel-head"><div><span class="label">Personnel</span><b>Who does the damage</b></div><span class="unit">sample totals</span></div>
+      <div class="table-wrap"><table id="player-table"></table></div>
+    </div>
+  </section>
+
+  <aside class="reads">
+    <div class="read-head">
+      <div class="label">SCOUT READS</div>
+      <h2>What the tape says</h2>
+    </div>
+    <div id="insights" class="insights"></div>
+
+    <div class="brief-card">
+      <div class="panel-head"><div><span class="label">Copy-ready</span><b>Scout brief</b></div><button id="copy-btn" type="button">COPY</button></div>
+      <pre id="brief"></pre>
+    </div>
+
+    <div class="method">
+      <div class="label">METHOD</div>
+      <p>Map marks are event-derived positions normalised into the radar frame and binned to a 36×36 grid. Timing runs from freeze-time start. Utility comes from GRID's ability-cast supplement joined by game and timestamp. A scout card describes this sample; it is not a match prediction.</p>
+    </div>
+  </aside>
+</main>
+
+<footer class="foot">
+  <span>SIGHTLINE · a Cloud9 x JetBrains Sky's The Limit 2026 entry</span>
+  <span>Data: GRID official VALORANT event feeds, licensed for this hackathon · Map radars: Riot Games via valorant-api.com</span>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
