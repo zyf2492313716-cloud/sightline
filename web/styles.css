@@ -111,7 +111,8 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .insight p{margin:0;font-size:12.5px;color:#cdd8d1;line-height:1.45}
 .insight p b{color:var(--ink);font-weight:650}
 .coach-card{background:#0f1418;border:1px solid var(--line);border-left:2px solid var(--amber,#ffb454);border-radius:9px;padding:11px 12px}
-.coach-card .panel-head{margin-bottom:7px}
+.coach-card .panel-head{margin-bottom:7px;align-items:flex-start;flex-direction:column;gap:2px}
+.coach-card #coach-base{text-align:left;white-space:normal;margin-top:0;line-height:1.35}
 .coach-list{display:flex;flex-direction:column;gap:9px}
 .coach-item{padding:0 0 9px;border-bottom:1px dashed #26322b}
 .coach-item:last-child{border-bottom:0;padding-bottom:0}
