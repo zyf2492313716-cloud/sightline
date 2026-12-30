@@ -8,10 +8,12 @@ The project was opened in IntelliJ IDEA 2025.3 and the JavaScript, HTML and CSS 
 
 ```bash
 "/Applications/IntelliJ IDEA.app/Contents/MacOS/idea" inspect \
-  "$PWD" /tmp/inspection_profile.xml /tmp/idea_out -format json
+  "$PWD" docs/jetbrains-inspection-profile.xml /tmp/idea_out -format json
 ```
 
-A small profile enabled JetBrains' built-in JavaScript inspections (`JSUnusedLocalSymbols`, `JSUnusedGlobalSymbols`, `JSUnusedAssignment`, `JSUnresolvedReference`). The first pass flagged two real issues in `web/app.js`: an unused `baseLine` constant and an unused `gridN` constant in `renderLayers()`, plus an ignored promise from the async `init()` call. All three were fixed by removing the dead constants and adding an explicit `.catch()` fallback for data-loading failures. A second pass reported zero unused-symbol and zero ignored-promise findings.
+The saved profile enables JetBrains' built-in JavaScript inspections (`JSUnusedLocalSymbols`, `JSUnusedGlobalSymbols`, `JSUnusedAssignment`, `JSUnresolvedReference`). The first pass flagged two real issues in `web/app.js`: an unused `baseLine` constant and an unused `gridN` constant in `renderLayers()`, plus an ignored promise from the async `init()` call. All three were fixed by removing the dead constants and adding an explicit `.catch()` fallback for data-loading failures.
+
+After adding the Coach's next move panel and the brief integration (2026-12-31), the inspection was re-run on a fresh copy of the repository. It reports no unused locals or ignored promises in `web/app.js`; the remaining findings are the known dynamic-data and pseudo-selector warnings listed below. `node --check web/app.js` also passes.
 
 ## Findings worth knowing
 

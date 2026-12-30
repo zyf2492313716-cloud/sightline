@@ -12,7 +12,8 @@ Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Macro Recon tr
 - **Map-space heatmaps** on official VALORANT radar art: 36 × 36 bins for plants, opening kills, deaths and ability casts, split by attack and defense. The pipeline writes each radar PNG's alpha bounding box so bins sit inside the playable silhouette.
 - **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo (seconds from round start), post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
 - **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
-- **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, a short player note and the heat zone callout.
+- **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open.
+- **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
 - **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card.
 
 ![Sightline — NRG on Fracture, defense deaths](docs/screenshots/defense-deaths.png)
@@ -43,7 +44,7 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 
 - **Data pipeline:** Python 3 (zstandard, Pillow), no framework.
 - **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D heatmaps; no build step, no client-side dependencies or trackers.
-- **JetBrains:** the project was developed and inspected with JetBrains IntelliJ IDEA Community Edition 2025.3 (code inspection report and workflow notes in `docs/jetbrains-workflow.md`).
+- **JetBrains:** the project was developed and inspected with JetBrains IntelliJ IDEA Community Edition 2025.3; the profile and reproducible command are in `docs/jetbrains-workflow.md` and `docs/jetbrains-inspection-profile.xml`.
 
 ## Repository layout
 

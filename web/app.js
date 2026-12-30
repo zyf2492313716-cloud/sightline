@@ -232,7 +232,7 @@ function renderTiming(t, side) {
 function renderUtil(t, side) {
   const util = t.util?.[side] || {};
   const entries = Object.entries(util).slice(0, 6);
-  const max = Math.max(1, ...entries.map(([, v]) => v));
+  const max = Math.max(1, ...entries.map(([, v]) => Number(v)));
   const sum = entries.reduce((s, [, v]) => s + v, 0);
   $("#util-total").textContent = `top ${entries.length} · ${sum} casts`;
   $("#util-bars").innerHTML = entries.length
@@ -280,6 +280,96 @@ function renderInsights(t, side) {
   $("#insights").innerHTML = cards.map(([t1, body]) => `<div class="insight"><div class="t">${esc(t1)}</div><p>${body}</p></div>`).join("");
 }
 
+
+function ppDelta(actual, ref) {
+  if (actual == null || ref == null) return null;
+  return Math.round((actual - ref) * 100);
+}
+
+function coachPlan(t, side) {
+  const c9 = DATA.teams["Cloud9"]?.[state.map];
+  const isSelf = state.team === "Cloud9";
+  const rows = [];
+  if (!c9) {
+    return { base: "No Cloud9 baseline", items: [{ tag: "SAMPLE", gap: `${t.rounds} rounds on this map`, action: "Collect more rounds before treating any split as a stable pattern." }] };
+  }
+  if (isSelf) {
+    const a = t.attack, d = t.defense;
+    return {
+      base: "Cloud9 self-scout",
+      items: [
+        { tag: "STANDARD", gap: `Attack plant ${pct(a.plantRate)} · post-plant ${pct(a.postPlantRate)}`, action: "Use the hottest plant cell on the map as the default review spot. Check whether the post-plant setup repeats or adapts after the first plant." },
+        { tag: "STANDARD", gap: `Defense retake ${pct(d.retakeRate)} · opp plant ${pct(d.oppPlantRate)}`, action: "Review two retake paths from the hottest opponent plant cell before changing the setup. Keep the first-blood numbers as the benchmark for the next block." },
+      ],
+    };
+  }
+  if (side === "attack") {
+    const a = t.attack, ca = c9.attack, fb = t.firstBlood, cfb = c9.firstBlood;
+    const pp = ppDelta(a.postPlantRate, ca.postPlantRate);
+    if (pp != null && pp <= -5) rows.push({
+      tag: "POST-PLANT",
+      gap: `Converts ${pct(a.postPlantRate)} vs Cloud9 ${pct(ca.postPlantRate)} (${pp} pts)`,
+      action: "Run two post-plant shells from the hottest plant cell: one crossfire default, one late lurk. Stage the first from the plant marker on the map.",
+    });
+    const plant = ppDelta(a.plantRate, ca.plantRate);
+    if (plant != null && plant <= -5) rows.push({
+      tag: "ENTRY / PLANT",
+      gap: `Plants ${pct(a.plantRate)} vs Cloud9 ${pct(ca.plantRate)} (${plant} pts)`,
+      action: "Rehearse a 30-second default and two mid-round adjustments. The aim is to reach a plant before late defaults force a low-percentage retake.",
+    });
+    const lost = ppDelta(fb.winAfterLost, cfb.winAfterLost);
+    if (lost != null && lost <= -5) rows.push({
+      tag: "AFTER FIRST BLOOD LOST",
+      gap: `Wins ${pct(fb.winAfterLost)} vs Cloud9 ${pct(cfb.winAfterLost)} (${lost} pts)`,
+      action: "Drill 4v5 discipline: stop solo entries, play for a trade and one timed information play. Re-check the first-blood timing chart to see when the opening duel is lost.",
+    });
+    if (a.avgPlantTime != null && ca.avgPlantTime != null && a.avgPlantTime > ca.avgPlantTime + 10) rows.push({
+      tag: "TEMPO",
+      gap: `Plants at ${num(a.avgPlantTime)}s vs Cloud9 ${num(ca.avgPlantTime)}s`,
+      action: "Add one fast split from the less-used attack lane so the defence cannot settle into its default before your first contact.",
+    });
+    if (!rows.length) rows.push({
+      tag: "HOLD THE STRUCTURE",
+      gap: `No gap over 5 points on the main attack splits vs Cloud9`,
+      action: "Keep the current default and review the hottest plant cell for the first timeout adjustment.",
+    });
+  } else {
+    const d = t.defense, cd = c9.defense;
+    const retake = ppDelta(d.retakeRate, cd.retakeRate);
+    if (retake != null && retake <= -5) rows.push({
+      tag: "RETAKE",
+      gap: `Converts ${pct(d.retakeRate)} vs Cloud9 ${pct(cd.retakeRate)} (${retake} pts)`,
+      action: "Open the Opponent plants layer and trace the hottest cell. Drill one tucked retake angle and one double-swing, then review whether the team enters the site together.",
+    });
+    const oppPlant = ppDelta(d.oppPlantRate, cd.oppPlantRate);
+    if (oppPlant != null && oppPlant >= 5) rows.push({
+      tag: "STOP THE PLANT",
+      gap: `Allows ${pct(d.oppPlantRate)} vs Cloud9 ${pct(cd.oppPlantRate)} (${oppPlant} pts)`,
+      action: "Use the opponent plant heatmap to pick the first contested choke. Add one early aggression or one stacked site setup, not both in the same block.",
+    });
+    const defFb = (d.firstBloods != null && d.rounds) ? d.firstBloods / d.rounds : null;
+    const cDefFb = (cd.firstBloods != null && cd.rounds) ? cd.firstBloods / cd.rounds : null;
+    const fbGap = ppDelta(defFb, cDefFb);
+    if (fbGap != null && fbGap <= -5) rows.push({
+      tag: "OPENING DUEL",
+      gap: `Takes first blood in ${pct(defFb)} of defense rounds vs Cloud9 ${pct(cDefFb)} (${fbGap} pts)`,
+      action: "Review the first-blood timing chart before changing agents. Practice the first two rotations so the team can trade without giving up the site.",
+    });
+    if (!rows.length) rows.push({
+      tag: "HOLD THE STRUCTURE",
+      gap: `No gap over 5 points on the main defense splits vs Cloud9`,
+      action: "Keep the current setup and use the hottest opponent plant cell as the first timeout adjustment.",
+    });
+  }
+  return { base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`, items: rows.slice(0, 2) };
+}
+
+function renderCoach(t, side) {
+  const plan = coachPlan(t, side);
+  $("#coach-base").textContent = plan.base;
+  $("#coach").innerHTML = plan.items.map((item) => `<div class="coach-item"><div class="tag">${esc(item.tag)}</div><div class="gap">${esc(item.gap)}</div><p>${esc(item.action)}</p></div>`).join("");
+}
+
 function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + "%"; }
 
 function renderBrief(t, side) {
@@ -295,6 +385,7 @@ function renderBrief(t, side) {
     `First blood: ${pct(fb.gotRate)} of rounds · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after lost.`,
     `Peak ${side === "attack" ? "plant" : "death"} cluster: ${pk ? pk.dir + " (" + boxScore(pk.share) + " of marks)" : "n/a"}.`,
     `Top ${side} utility: ${util}.`,
+    ...coachPlan(t, side).items.slice(0, 2).map((item) => `Next practice — ${item.tag}: ${item.gap}. ${item.action}`),
     ``,
     `First-pass read from GRID event data — describes this sample, not a match prediction.`,
   ];
@@ -325,6 +416,7 @@ function render() {
   renderUtil(t, side);
   renderPlayers(t);
   renderInsights(t, side);
+  renderCoach(t, side);
   renderBrief(t, side);
 }
 
