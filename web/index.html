@@ -84,7 +84,7 @@
 
     <div class="two">
       <div class="panel timing">
-        <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds</span></div>
+        <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds after barrier drop</span></div>
         <div id="timing-chart" class="chart"></div>
       </div>
       <div class="panel utils">
@@ -108,7 +108,9 @@
 
     <div class="coach-card">
       <div class="panel-head"><div><span class="label">COACH'S NEXT MOVE</span><b id="coach-title">Practice priorities</b></div><span class="unit" id="coach-base"></span></div>
+      <div id="coach-note" class="coach-note"></div>
       <div id="coach" class="coach-list"></div>
+      <div id="backtest-note" class="backtest-note"></div>
     </div>
 
     <div class="brief-card">
@@ -118,7 +120,7 @@
 
     <div class="method">
       <div class="label">METHOD</div>
-      <p>Map marks are event-derived positions normalised into the radar frame and binned to a 36×36 grid. Timing runs from freeze-time start. Utility comes from GRID's ability-cast supplement joined by game and timestamp. A scout card describes this sample; it is not a match prediction.</p>
+      <p>Map marks are event-derived positions normalised into the radar frame and binned to a 36×36 grid. Timing runs from barrier drop, after the buy phase. Utility comes from GRID's ability-cast supplement joined by game and timestamp. A scout card describes this sample; it is not a match prediction. The plant-rate prior is the one signal that beat a league baseline in the chronological holdout; win rate and defense did not.</p>
     </div>
   </aside>
 </main>

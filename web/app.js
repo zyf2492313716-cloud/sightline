@@ -23,6 +23,7 @@ const LAYERS = {
 
 const state = { team: "NRG", map: "fracture", side: "attack", layer: "plant" };
 let DATA = null;
+let BACKTEST = null;
 let mapImgReady = false;
 
 function colorOf(layer) {
@@ -31,8 +32,33 @@ function colorOf(layer) {
 }
 
 function disp(nx, ny) {
-  const b = (DATA.maps[state.map] && DATA.maps[state.map].bbox) || [0, 0, 1, 1];
-  return [b[0] + nx * (b[2] - b[0]), b[1] + ny * (b[3] - b[1])];
+  // Radar coordinates already are 0..1 image fractions from Riot's per-map transform.
+  return [nx, ny];
+}
+
+function wilson(k, n, z = 1.96) {
+  if (!n) return null;
+  const p = k / n, z2 = z * z, d = 1 + z2 / n;
+  const c = (p + z2 / (2 * n)) / d;
+  const h = z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / d;
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
+
+function sampleNote(k, n, ok, on) {
+  const a = wilson(k, n), b = wilson(ok, on);
+  const small = n < 15 || on < 15;
+  const overlap = a && b && a[0] <= b[1] && b[0] <= a[1];
+  return {
+    sample: `${k}/${n} vs ${ok}/${on}`,
+    small,
+    caveat: small
+      ? "small sample; treat as a prompt, not a finding"
+      : overlap ? "95% intervals overlap; directional only" : `95% CI ${pct(a[0])}–${pct(a[1])} vs ${pct(b[0])}–${pct(b[1])}`,
+  };
+}
+
+function attach(row, k, n, ok, on) {
+  return { ...row, ...sampleNote(k, n, ok, on) };
 }
 
 function heatEntries(markers) {
@@ -131,15 +157,14 @@ function drawMap(t, side, layer) {
   empty.style.display = "none";
 
   // soft heat blobs
-  const bb = mapMeta.bbox || [0, 0, 1, 1];
-  const spanX = bb[2] - bb[0], spanY = bb[3] - bb[1];
+  const cell = W / gridN;
   ctx.globalCompositeOperation = "lighter";
   for (const e of heatEntries(grid)) {
     const dp = disp((e.ix + 0.5) / gridN, (e.iy + 0.5) / gridN);
     const cx = dp[0] * W;
     const cy = dp[1] * H;
     const weight = Math.pow(e.v / peak.top.v, 0.62);
-    const r = (W * Math.min(spanX, spanY) / gridN) * (1.6 + 1.5 * weight);
+    const r = cell * (1.6 + 1.5 * weight);
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, hexA(color, 0.42 + 0.4 * weight));
     g.addColorStop(0.45, hexA(color, 0.16 + 0.2 * weight));
@@ -222,7 +247,7 @@ function renderTiming(t, side) {
   const labels = bins.slice(0, -1).map((b, i) => `${b}–${bins[i + 1] === 9999 ? "∞" : bins[i + 1]}`);
   const max = Math.max(1, ...vals);
   $("#timing-title").textContent = side === "attack" ? "Plant timing" : "First-blood timing";
-  $("#timing-unit").textContent = "seconds from freeze-time start";
+  $("#timing-unit").textContent = "seconds after barrier drop";
   $("#timing-chart").innerHTML = vals.map((v, i) => `<div class="cbar" title="${labels[i]}s: ${v} rounds">
       <span class="n">${v || ""}</span>
       <div class="bar" style="height:${Math.max(2, (v / max) * 82)}%"></div>
@@ -291,12 +316,13 @@ function coachPlan(t, side) {
   const isSelf = state.team === "Cloud9";
   const rows = [];
   if (!c9) {
-    return { base: "No Cloud9 baseline", items: [{ tag: "SAMPLE", gap: `${t.rounds} rounds on this map`, action: "Collect more rounds before treating any split as a stable pattern." }] };
+    return { base: "No Cloud9 baseline", note: `${t.rounds} rounds on this map; no Cloud9 sample to compare.`, items: [{ tag: "SAMPLE", gap: `${t.rounds} rounds on this map`, action: "Collect more rounds before treating any split as a stable pattern." }] };
   }
   if (isSelf) {
     const a = t.attack, d = t.defense;
     return {
       base: "Cloud9 self-scout",
+      note: `${a.rounds} attack rounds · ${d.rounds} defense rounds. Rates are checkpoints; look for repeats before changing the setup.`,
       items: [
         { tag: "STANDARD", gap: `Attack plant ${pct(a.plantRate)} · post-plant ${pct(a.postPlantRate)}`, action: "Use the hottest plant cell on the map as the default review spot. Check whether the post-plant setup repeats or adapts after the first plant." },
         { tag: "STANDARD", gap: `Defense retake ${pct(d.retakeRate)} · opp plant ${pct(d.oppPlantRate)}`, action: "Review two retake paths from the hottest opponent plant cell before changing the setup. Keep the first-blood numbers as the benchmark for the next block." },
@@ -306,68 +332,96 @@ function coachPlan(t, side) {
   if (side === "attack") {
     const a = t.attack, ca = c9.attack, fb = t.firstBlood, cfb = c9.firstBlood;
     const pp = ppDelta(a.postPlantRate, ca.postPlantRate);
-    if (pp != null && pp <= -5) rows.push({
+    if (pp != null && pp <= -5) rows.push(attach({
       tag: "POST-PLANT",
       gap: `Converts ${pct(a.postPlantRate)} vs Cloud9 ${pct(ca.postPlantRate)} (${pp} pts)`,
       action: "Run two post-plant shells from the hottest plant cell: one crossfire default, one late lurk. Stage the first from the plant marker on the map.",
-    });
+    }, Math.round(a.postPlantRate * a.plants), a.plants, Math.round(ca.postPlantRate * ca.plants), ca.plants));
     const plant = ppDelta(a.plantRate, ca.plantRate);
-    if (plant != null && plant <= -5) rows.push({
+    if (plant != null && plant <= -5) rows.push(attach({
       tag: "ENTRY / PLANT",
       gap: `Plants ${pct(a.plantRate)} vs Cloud9 ${pct(ca.plantRate)} (${plant} pts)`,
       action: "Rehearse a 30-second default and two mid-round adjustments. The aim is to reach a plant before late defaults force a low-percentage retake.",
-    });
+    }, a.plants, a.rounds, ca.plants, ca.rounds));
     const lost = ppDelta(fb.winAfterLost, cfb.winAfterLost);
-    if (lost != null && lost <= -5) rows.push({
+    if (lost != null && lost <= -5) rows.push(attach({
       tag: "AFTER FIRST BLOOD LOST",
       gap: `Wins ${pct(fb.winAfterLost)} vs Cloud9 ${pct(cfb.winAfterLost)} (${lost} pts)`,
       action: "Drill 4v5 discipline: stop solo entries, play for a trade and one timed information play. Re-check the first-blood timing chart to see when the opening duel is lost.",
-    });
-    if (a.avgPlantTime != null && ca.avgPlantTime != null && a.avgPlantTime > ca.avgPlantTime + 10) rows.push({
+    }, Math.round(fb.winAfterLost * fb.lost), fb.lost, Math.round(cfb.winAfterLost * cfb.lost), cfb.lost));
+    if (a.avgPlantTime != null && ca.avgPlantTime != null && a.avgPlantTime > ca.avgPlantTime + 10) rows.push(attach({
       tag: "TEMPO",
       gap: `Plants at ${num(a.avgPlantTime)}s vs Cloud9 ${num(ca.avgPlantTime)}s`,
       action: "Add one fast split from the less-used attack lane so the defence cannot settle into its default before your first contact.",
-    });
+    }, a.plants, a.rounds, ca.plants, ca.rounds));
     if (!rows.length) rows.push({
       tag: "HOLD THE STRUCTURE",
       gap: `No gap over 5 points on the main attack splits vs Cloud9`,
       action: "Keep the current default and review the hottest plant cell for the first timeout adjustment.",
     });
+    return {
+      base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`,
+      note: `${a.rounds} attack rounds vs Cloud9 ${ca.rounds}. Gaps over 5 points trigger a review item, not a significance claim.`,
+      items: rows.slice(0, 2),
+    };
   } else {
     const d = t.defense, cd = c9.defense;
     const retake = ppDelta(d.retakeRate, cd.retakeRate);
-    if (retake != null && retake <= -5) rows.push({
+    if (retake != null && retake <= -5) rows.push(attach({
       tag: "RETAKE",
       gap: `Converts ${pct(d.retakeRate)} vs Cloud9 ${pct(cd.retakeRate)} (${retake} pts)`,
       action: "Open the Opponent plants layer and trace the hottest cell. Drill one tucked retake angle and one double-swing, then review whether the team enters the site together.",
-    });
+    }, Math.round(d.retakeRate * d.oppPlants), d.oppPlants, Math.round(cd.retakeRate * cd.oppPlants), cd.oppPlants));
     const oppPlant = ppDelta(d.oppPlantRate, cd.oppPlantRate);
-    if (oppPlant != null && oppPlant >= 5) rows.push({
+    if (oppPlant != null && oppPlant >= 5) rows.push(attach({
       tag: "STOP THE PLANT",
       gap: `Allows ${pct(d.oppPlantRate)} vs Cloud9 ${pct(cd.oppPlantRate)} (${oppPlant} pts)`,
       action: "Use the opponent plant heatmap to pick the first contested choke. Add one early aggression or one stacked site setup, not both in the same block.",
-    });
+    }, d.oppPlants, d.rounds, cd.oppPlants, cd.rounds));
     const defFb = (d.firstBloods != null && d.rounds) ? d.firstBloods / d.rounds : null;
     const cDefFb = (cd.firstBloods != null && cd.rounds) ? cd.firstBloods / cd.rounds : null;
     const fbGap = ppDelta(defFb, cDefFb);
-    if (fbGap != null && fbGap <= -5) rows.push({
+    if (fbGap != null && fbGap <= -5) rows.push(attach({
       tag: "OPENING DUEL",
       gap: `Takes first blood in ${pct(defFb)} of defense rounds vs Cloud9 ${pct(cDefFb)} (${fbGap} pts)`,
       action: "Review the first-blood timing chart before changing agents. Practice the first two rotations so the team can trade without giving up the site.",
-    });
+    }, d.firstBloods, d.rounds, cd.firstBloods, cd.rounds));
     if (!rows.length) rows.push({
       tag: "HOLD THE STRUCTURE",
       gap: `No gap over 5 points on the main defense splits vs Cloud9`,
       action: "Keep the current setup and use the hottest opponent plant cell as the first timeout adjustment.",
     });
+    return {
+      base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`,
+      note: `${d.rounds} defense rounds vs Cloud9 ${cd.rounds}. Gaps over 5 points trigger a review item, not a significance claim.`,
+      items: rows.slice(0, 2),
+    };
   }
-  return { base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`, items: rows.slice(0, 2) };
 }
 
 function renderCoach(t, side) {
   const plan = coachPlan(t, side);
   $("#coach-base").textContent = plan.base;
-  $("#coach").innerHTML = plan.items.map((item) => `<div class="coach-item"><div class="tag">${esc(item.tag)}</div><div class="gap">${esc(item.gap)}</div><p>${esc(item.action)}</p></div>`).join("");
+  const note = $("#coach-note");
+  if (note) note.textContent = plan.note || "";
+  $("#coach").innerHTML = plan.items.map((item) => `<div class="coach-item"><div class="tag">${esc(item.tag)}</div><div class="gap">${esc(item.gap)}</div>${item.sample ? `<div class="sample">${esc(item.sample)} · ${esc(item.caveat)}</div>` : ""}<p>${esc(item.action)}</p></div>`).join("");
+}
+
+function renderBacktest() {
+  const el = $("#backtest-note");
+  if (!el) return;
+  if (!BACKTEST) {
+    el.textContent = "Holdout backtest not loaded.";
+    return;
+  }
+  const plant = BACKTEST.attackPlantRate, atk = BACKTEST.attackRoundWinRate, def = BACKTEST.defenseRoundWinRate;
+  const examples = (plant.examples || []).slice(-3).map((x) => `<tr><td>${esc(x.team)} · ${esc(x.map)}</td><td>${x.priorRounds}</td><td>${x.modelPct}%</td><td>${x.actualPct}%</td></tr>`).join("");
+  el.innerHTML = `<details><summary>Holdout check · ${plant.predictions} future team-map series</summary>
+    <p>Attack plant rate was the one target where the team-map prior beat the league baseline: MAE <b>${plant.modelMaePts}</b> vs <b>${plant.baselineMaePts}</b> points, better on ${esc(plant.beatsBaseline)}. Attack win rate (${atk.improvementPct}%) and defense (${def.improvementPct}%) did not beat baseline.</p>
+    <p class="fine">${esc(BACKTEST.method)}</p>
+    <table class="mini"><thead><tr><th>Held-out series</th><th>Prior rounds</th><th>Model</th><th>Actual</th></tr></thead><tbody>${examples}</tbody></table>
+    <p class="fine">Gaps in Coach's next move are a soft prior for where to look next, not a match prediction.</p>
+  </details>`;
 }
 
 function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + "%"; }
@@ -498,6 +552,7 @@ function readHash() {
 async function init() {
   try {
     DATA = await (await fetch("data/scout.json")).json();
+    BACKTEST = await (await fetch("data/backtest.json")).json().catch(() => null);
   } catch (e) {
     document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
     return;
@@ -512,6 +567,7 @@ async function init() {
   document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
   bindControls();
   render();
+  renderBacktest();
 }
 
 init().catch((err) => {

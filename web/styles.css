@@ -132,3 +132,10 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 @media (max-width:1240px){.shell{grid-template-columns:230px minmax(0,1fr)}.reads{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.read-head,.method,.coach-card{grid-column:1/-1}.insights{grid-column:1}.brief-card{grid-column:2;grid-row:2}}
 @media (max-width:900px){.shell{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}.reads{display:flex}.brand-sub,.topnote{display:none}.map-stage{max-width:100%}}
 @media (max-width:560px){.kpis{grid-template-columns:1fr 1fr}.board-head{align-items:flex-start;flex-direction:column}.side-stamp{align-self:flex-start}}
+.coach-note{font-size:10.5px;color:#8ea096;line-height:1.45;margin:0 0 7px}
+.coach-item .sample{font-family:var(--mono);font-size:9.5px;color:#8ea096;letter-spacing:.02em;margin:0 0 4px}
+.backtest-note{margin-top:9px;padding-top:8px;border-top:1px solid #1d2821;font-size:10.5px;color:#9eb0a7;line-height:1.5}
+.backtest-note summary{cursor:pointer;color:#ffb454;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase}
+.backtest-note p{margin:6px 0 0}
+.backtest-note table.mini{width:100%;border-collapse:collapse;margin-top:6px;font-size:10px}
+.backtest-note table.mini th,.backtest-note table.mini td{text-align:left;padding:2px 4px;border-bottom:1px solid #1d2821}

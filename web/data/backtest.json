@@ -1,0 +1,195 @@
+{
+  "generated": "2026-12-31",
+  "method": "Chronological holdout: after at least 8 earlier attack rounds on a team-map, predict the next series. Team rate shrunk toward the prior league rate on that map (k=20 attack rounds); league prior Beta(25,25). No later rounds enter a prediction.",
+  "teamMapAppearances": 90,
+  "attackPlantRate": {
+    "predictions": 37,
+    "modelMaePts": 10.6,
+    "baselineMaePts": 14.8,
+    "improvementPct": 28.5,
+    "beatsBaseline": "29/37",
+    "examples": [
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 69,
+        "actualPct": 92,
+        "baselinePct": 72,
+        "modelPct": 81
+      },
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "icebox",
+        "priorRounds": 30,
+        "actualPct": 62,
+        "baselinePct": 59,
+        "modelPct": 68
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 81,
+        "actualPct": 64,
+        "baselinePct": 74,
+        "modelPct": 83
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "corrode",
+        "priorRounds": 23,
+        "actualPct": 58,
+        "baselinePct": 57,
+        "modelPct": 62
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "lotus",
+        "priorRounds": 144,
+        "actualPct": 83,
+        "baselinePct": 73,
+        "modelPct": 76
+      },
+      {
+        "date": "2025-08-30",
+        "team": "NRG",
+        "map": "lotus",
+        "priorRounds": 19,
+        "actualPct": 100,
+        "baselinePct": 73,
+        "modelPct": 81
+      }
+    ]
+  },
+  "attackRoundWinRate": {
+    "predictions": 37,
+    "modelMaePts": 17.1,
+    "baselineMaePts": 17.1,
+    "improvementPct": 0.4,
+    "beatsBaseline": "19/37",
+    "examples": [
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 69,
+        "actualPct": 67,
+        "baselinePct": 63,
+        "modelPct": 69
+      },
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "icebox",
+        "priorRounds": 30,
+        "actualPct": 38,
+        "baselinePct": 51,
+        "modelPct": 48
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 81,
+        "actualPct": 45,
+        "baselinePct": 62,
+        "modelPct": 69
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "corrode",
+        "priorRounds": 23,
+        "actualPct": 17,
+        "baselinePct": 45,
+        "modelPct": 42
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "lotus",
+        "priorRounds": 144,
+        "actualPct": 50,
+        "baselinePct": 50,
+        "modelPct": 49
+      },
+      {
+        "date": "2025-08-30",
+        "team": "NRG",
+        "map": "lotus",
+        "priorRounds": 19,
+        "actualPct": 64,
+        "baselinePct": 50,
+        "modelPct": 57
+      }
+    ]
+  },
+  "defenseRoundWinRate": {
+    "predictions": 42,
+    "modelMaePts": 22.2,
+    "baselineMaePts": 20.2,
+    "improvementPct": -9.9,
+    "beatsBaseline": "9/42",
+    "examples": [
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 59,
+        "actualPct": 50,
+        "baselinePct": 37,
+        "modelPct": 35
+      },
+      {
+        "date": "2025-08-25",
+        "team": "Cloud9",
+        "map": "icebox",
+        "priorRounds": 38,
+        "actualPct": 69,
+        "baselinePct": 49,
+        "modelPct": 46
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "haven",
+        "priorRounds": 69,
+        "actualPct": 67,
+        "baselinePct": 37,
+        "modelPct": 36
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "corrode",
+        "priorRounds": 23,
+        "actualPct": 0,
+        "baselinePct": 55,
+        "modelPct": 58
+      },
+      {
+        "date": "2025-08-30",
+        "team": "Cloud9",
+        "map": "lotus",
+        "priorRounds": 123,
+        "actualPct": 36,
+        "baselinePct": 49,
+        "modelPct": 48
+      },
+      {
+        "date": "2025-08-30",
+        "team": "NRG",
+        "map": "lotus",
+        "priorRounds": 23,
+        "actualPct": 50,
+        "baselinePct": 49,
+        "modelPct": 48
+      }
+    ]
+  },
+  "takeaway": "Attack plant rate was the only target where the team-map prior beat the league baseline; round win rate and defense did not. The app should treat plant-rate gaps as a soft prior, not a prediction."
+}

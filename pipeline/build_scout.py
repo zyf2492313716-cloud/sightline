@@ -166,7 +166,8 @@ def main():
                         side_stat["plants"] += 1
                         if won:
                             side_stat["postPlantWins"] += 1
-                        dt = (r["plant"]["t"] - r["start"]).total_seconds() if r["plant"]["t"] else None
+                        t0 = r.get("barrier") or r["start"]
+                        dt = (r["plant"]["t"] - t0).total_seconds() if r["plant"]["t"] else None
                         if dt is not None and 0 <= dt < 300:
                             side_stat["plantTimeSum"] += dt
                             side_stat["plantTimes"] += 1
@@ -181,7 +182,8 @@ def main():
                             side_stat["retakeWins"] += 1
                 fk = r.get("firstKill")
                 if fk:
-                    dt = (fk["t"] - r["start"]).total_seconds() if fk["t"] and r["start"] else None
+                    t0 = r.get("barrier") or r["start"]
+                    dt = (fk["t"] - t0).total_seconds() if fk["t"] and t0 else None
                     if dt is not None and 0 <= dt < 300:
                         t["firstBlood"]["timeSum"] += dt
                         t["firstBlood"]["times"] += 1
@@ -292,7 +294,7 @@ def main():
                                 players[p["id"]] = ps[p["id"]]
                             teams[tm["id"]] = {"id": tm["id"], "name": tm["name"], "side": tm.get("side"), "players": ps}
                         state["round"] = {"game_id": state["game_id"], "map": state["map"], "teams": teams, "players": players,
-                                          "kills": [], "start": now, "end": None, "winner_id": None, "plant": None, "defuse": None, "firstKill": None}
+                                          "kills": [], "start": now, "barrier": None, "end": None, "winner_id": None, "plant": None, "defuse": None, "firstKill": None}
                         state["game_id"] = state["game_id"]
                         games_meta.setdefault(state["game_id"], {"series": sid, "map": state["map"], "teams": [tm["name"] for tm in teams.values()]})
                     elif et == "round-started-freezetime":
@@ -300,6 +302,10 @@ def main():
                         if r is not None:
                             st = ev.get("actor", {}).get("state", {})
                             r["start"] = parse_ts(st.get("startedAt")) or now
+                    elif et == "round-ended-freezetime":
+                        r = state["round"]
+                        if r is not None:
+                            r["barrier"] = now
                     elif et == "game-ended-round":
                         r = state["round"]
                         if r is not None:
@@ -481,24 +487,25 @@ def main():
 
 
 def world_to_norm(maps, map_name, x, y):
-    """Normalize GRID world coordinates (x,y) into the 0..1 box of the map radar."""
+    """Map GRID world coordinates (x, y) to 0..1 radar-image fractions.
+
+    Use Riot's published per-map transform. The axes are swapped on purpose:
+    radar horizontal u comes from world y, radar vertical v comes from world x.
+    This replaces the earlier bounds-min/max guess, which put plants in the
+    middle of the radar instead of on the A and B sites.
+    """
     if x is None or y is None:
         return None
-    b = MAP_BOUNDS.get(map_name)
-    if not b:
+    m = maps.get(map_name)
+    if not m:
         return None
-    mn, mx = b.get("min") or {}, b.get("max") or {}
     try:
-        x0, x1 = float(mn["x"]), float(mx["x"])
-        y0, y1 = float(mn["y"]), float(mx["y"])
+        u = float(y) * float(m["xMultiplier"]) + float(m["xScalarToAdd"])
+        v = float(x) * float(m["yMultiplier"]) + float(m["yScalarToAdd"])
     except (KeyError, TypeError, ValueError):
         return None
-    if x1 == x0 or y1 == y0:
-        return None
-    nx = (x - x0) / (x1 - x0)
-    ny = (y - y0) / (y1 - y0)
-    if -0.08 <= nx <= 1.08 and -0.08 <= ny <= 1.08:
-        return (min(1.0, max(0.0, nx)), min(1.0, max(0.0, ny)))
+    if -0.02 <= u <= 1.02 and -0.02 <= v <= 1.02:
+        return (min(1.0, max(0.0, u)), min(1.0, max(0.0, v)))
     return None
 
 

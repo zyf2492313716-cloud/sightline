@@ -11,10 +11,11 @@ Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
 ## What it does
 
 - **10 opponents, 10 maps, 965 rounds** parsed from 19 Cloud9 VCT Americas 2025 series in the GRID starter repo.
-- **Map-space heatmaps** on official VALORANT radar art: 36 × 36 bins for plants, opening kills, deaths and ability casts, split by attack and defense. The pipeline writes each radar PNG's alpha bounding box so bins sit inside the playable silhouette.
-- **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo (seconds from round start), post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
+- **Map-space heatmaps** on official VALORANT radar art: 36 × 36 bins for plants, opening kills, deaths and ability casts, split by attack and defense. Positions use Riot's published per-map transform (the axes are swapped: radar horizontal comes from world y, radar vertical from world x), so plants land on the A and B sites and opening duels land on the map's contact lanes.
+- **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo measured from barrier drop after the buy phase, post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
 - **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
-- **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open.
+- **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open. Each gap shows the actual counts and a Wilson 95% interval; small samples and overlapping intervals are labelled as prompts, not findings.
+- **Holdout backtest**: a chronological future-series test checks whether a team's earlier plant rate predicts its next series better than the league baseline. Attack plant rate beat the baseline (MAE 10.6 vs 14.8 points, better on 29/37 held-out team-map series); attack win rate (+0.4%) and defense (-9.9%) did not, so the app treats plant-rate gaps as a soft prior, not a prediction. The method and examples are in the coach panel and `web/data/backtest.json`.
 - **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
 - **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card.
 
@@ -26,10 +27,11 @@ Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
 
 - Source: `cloud9esports/stl-hackathon-2026-grid-starter` (GRID open data from the hackathon). Cloud9's 19 series in `val/series.csv` were filtered to Cloud9 matches, 965 rounds across ten maps.
 - Raw `events_*.jsonl.zst` and ability supplements are **never committed** to this repo; `pipeline/build_scout.py` reads them from a local `grid-data` clone and writes only aggregates (`web/data/scout.json`, ~360 KB).
-- Coordinates: event positions are normalized with the `game-started-round` map bounds (`state.map.bounds.min/max`), then binned into a 36 × 36 grid. Map names with no data are dropped; `MIBR (1)` is a GRID team-name variant of MIBR.
-- Timing: plant and first-blood times are seconds since round start (including the buy phase); they are useful for comparing tempo, not for absolute timestamps.
+- Coordinates: event positions are converted with the `xMultiplier`, `yMultiplier`, `xScalarToAdd` and `yScalarToAdd` fields published per map by `valorant-api.com`, using the swapped-axis form `u = y * xMultiplier + xScalarToAdd`, `v = x * yMultiplier + yScalarToAdd`, then binned into a 36 × 36 grid. The earlier build mapped the `game-started-round` bounds min/max straight into the PNG bounding box; that put Fracture plants at the top spawn instead of the two sites, and was replaced after visual verification on 2026-12-31. Map names with no data are dropped; `MIBR (1)` is a GRID team-name variant of MIBR.
+- Timing: plant and first-blood times are seconds after `round-ended-freezetime` (barrier drop, after the buy phase), not from round start. This matters because a 105-second freeze-time timestamp is roughly a 75-second in-round plant.
+- Holdout backtest: `pipeline/backtest.py` walks the 19 series in date order. After a team-map has at least 8 earlier attack rounds, it predicts the next series' attack plant rate by shrinking the team's prior toward the earlier league rate on that map (k=20 attack rounds; Beta(25,25) league prior), then compares against always predicting the league rate. Results: 37 held-out predictions; attack plant rate MAE 10.6 vs 14.8 points (better on 29/37); attack round win rate 17.1 vs 17.1 (better on 19/37); defense round win rate 20.2 vs 22.2 for the baseline (better on 9/42). Only plant rate is presented as a soft prior.
 - Utility: cast positions come from `player-used-ability` events in the main feed, with supplementary ability events merged where available.
-- Radars: Riot's public VALORANT map art via `valorant-api.com`. The PNG alpha bounding box is computed at build time and written into `scout.json` under `maps[map].bbox`.
+- Radars and data: Riot's public VALORANT map art via `valorant-api.com` (map metadata also supplies the coordinate transform); event data from GRID via the `cloud9esports/stl-hackathon-2026-grid-starter` repository. Raw GRID events are not redistributed.
 
 ## Run it locally
 
@@ -37,7 +39,10 @@ Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
 # 1. rebuild the aggregate data from a local grid-data clone (needs zstandard, Pillow)
 python3 pipeline/build_scout.py
 
-# 2. serve the static site
+# 2. rebuild the chronological holdout backtest
+python3 pipeline/backtest.py
+
+# 3. serve the static site
 python3 -m http.server 8100 --directory web
 # open http://127.0.0.1:8100
 ```
@@ -54,11 +59,13 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 
 ```
 pipeline/build_scout.py     # GRID -> 36x36 aggregates -> web/data/scout.json
+pipeline/backtest.py        # chronological holdout check -> web/data/backtest.json
 pipeline/val_maps_cache.json# map metadata cache
 web/index.html              # the scout desk
 web/styles.css              # dark tactical theme
 web/app.js                  # view state, heatmap, scout reads, brief
 web/data/scout.json         # aggregated counts only (no raw events)
+web/data/backtest.json      # holdout results and public examples
 web/img/maps/*.png          # VALORANT radar art
 docs/screenshots/           # README + Devpost screenshots
 docs/jetbrains-workflow.md  # JetBrains tool usage
