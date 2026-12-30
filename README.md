@@ -4,6 +4,8 @@ Sightline turns GRID's open VALORANT event feed into one-page, copy-ready oppone
 
 Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Macro Recon track).
 
+Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
+
 ![Sightline — NRG on Fracture, attack plants](docs/screenshots/attack-plants.png)
 
 ## What it does
@@ -17,6 +19,8 @@ Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Macro Recon tr
 - **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card.
 
 ![Sightline — NRG on Fracture, defense deaths](docs/screenshots/defense-deaths.png)
+
+![Sightline — Coach's next move practice panel](docs/screenshots/coach-next-move.png)
 
 ## Data and methodology
 
