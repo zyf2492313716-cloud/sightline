@@ -83,7 +83,7 @@ function renderKpis(t, side) {
       kpi("Attack win rate", pct(a.winRate), "", `<b>${a.wins}W</b> of <b>${a.rounds}</b>${c9line}`, "hot"),
       kpi("Plant rate", pct(a.plantRate), "", `<b>${a.plants}</b> plants · avg <b>${num(a.avgPlantTime)}s</b>`, "warn"),
       kpi("Post-plant win", pct(a.postPlantRate), "", `<b>${a.postPlantWins ?? Math.round((a.postPlantRate || 0) * a.plants)}W</b> of <b>${a.plants}</b> plants`, "cool"),
-      kpi("First-blood rate", pct(fb.gotRate), "", `<b>${pct(fb.winAfterGot)}</b> after FK · <b>${pct(fb.winAfterLost)}</b> after losing it`, ""),
+      kpi("First-blood rate", pct(fb.gotRate), "", `<b>${pct(fb.winAfterGot)}</b> after FK · <b>${pct(fb.winAfterLost)}</b> after lost`, ""),
     ].join("");
   } else {
     const d = t.defense;
@@ -292,7 +292,7 @@ function renderBrief(t, side) {
     ``,
     `Attack: ${pct(a.winRate)} round win rate · plant ${pct(a.plantRate)} · plant at ${num(a.avgPlantTime)}s · post-plant ${pct(a.postPlantRate)}.`,
     `Defense: ${pct(d.winRate)} round win rate · opp plant ${pct(d.oppPlantRate)} · retake ${pct(d.retakeRate)}.`,
-    `First blood: ${pct(fb.gotRate)} of rounds · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after losing it.`,
+    `First blood: ${pct(fb.gotRate)} of rounds · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after lost.`,
     `Peak ${side === "attack" ? "plant" : "death"} cluster: ${pk ? pk.dir + " (" + boxScore(pk.share) + " of marks)" : "n/a"}.`,
     `Top ${side} utility: ${util}.`,
     ``,
