@@ -35,6 +35,7 @@ let BACKTEST = null;
 let FINDING = null;
 let BRIEFING = null;
 let MODAL = null;
+let modalReturnFocus = null;
 let QUEUE = [];
 let mapImgReady = false;
 let uImgSlug = null;
@@ -1037,10 +1038,12 @@ function renderBriefingModal() {
   if (f.metric === "attack_plant_rate") tabs.push(["yes", `Planted ${o.converted}`], ["no", `No plant ${o.rounds - o.converted}`]);
   else tabs.push(["won", `Won ${o.converted}`], ["lost", `Lost ${o.rounds - o.converted}`]);
   if (!tabs.some(([k]) => k === MODAL.view)) MODAL.view = "all";
-  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}">${esc(label)}</button>`).join("");
+  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}" aria-pressed="${MODAL.view === k}">${esc(label)}</button>`).join("");
   $("#modal-tabs").querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => {
     MODAL.view = btn.dataset.view;
     renderModal();
+    const activeTab = $("#modal-tabs button.on");
+    if (activeTab) activeTab.focus();
   }));
   const rows = briefingSubset(f, MODAL.view);
   $("#rounds-list").innerHTML = rows.length ? rows.map((r) => {
@@ -1052,6 +1055,7 @@ function renderBriefingModal() {
     </div>`;
   }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;
   modal.hidden = false;
+  document.body.style.overflow = "hidden";
 }
 
 function renderModal() {
@@ -1096,10 +1100,12 @@ function renderModal() {
     if (ov && ov.rounds.length) tabs.push(["opp", `Opponents ${ov.rounds.length}`]);
   }
   if (!tabs.some(([k]) => k === MODAL.view)) MODAL.view = "all";
-  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}">${esc(label)}</button>`).join("");
+  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}" aria-pressed="${MODAL.view === k}">${esc(label)}</button>`).join("");
   $("#modal-tabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     MODAL.view = b.dataset.view;
     renderModal();
+    const activeTab = $("#modal-tabs button.on");
+    if (activeTab) activeTab.focus();
   }));
   $("#rounds-list").innerHTML = rows.length ? rows.map((r) => {
     const stateShort = r.alivePlant != null ? ` · ${r.alivePlant}v${r.aliveDef}${r.firstBlood === true ? " FB plant" : r.firstBlood === false ? " FB def" : ""}` : "";
@@ -1128,24 +1134,34 @@ function renderModal() {
     }
   }
   modal.hidden = false;
+  document.body.style.overflow = "hidden";
 }
 
 function openRounds(site, view = "all") {
   if (!FINDING) return;
+  const modal = $("#rounds-modal");
+  if (modal && modal.hidden) modalReturnFocus = document.activeElement;
   MODAL = { site, view };
   renderModal();
+  const close = $("#modal-close"); if (close) close.focus();
 }
 
 function openBriefing(f) {
   if (!f) return;
+  const modal = $("#rounds-modal");
+  if (modal && modal.hidden) modalReturnFocus = document.activeElement;
   MODAL = { kind: "briefing", finding: f, view: "all" };
   renderModal();
+  const close = $("#modal-close"); if (close) close.focus();
 }
 
 function closeRounds() {
   MODAL = null;
   const modal = $("#rounds-modal");
   if (modal) modal.hidden = true;
+  document.body.style.overflow = "";
+  if (modalReturnFocus && modalReturnFocus.isConnected && typeof modalReturnFocus.focus === "function") modalReturnFocus.focus();
+  modalReturnFocus = null;
 }
 
 function bindModal() {
@@ -1153,7 +1169,17 @@ function bindModal() {
   if (!modal) return;
   $("#modal-close").addEventListener("click", closeRounds);
   modal.querySelector("[data-close]").addEventListener("click", closeRounds);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeRounds(); });
+  document.addEventListener("keydown", (e) => {
+    if (modal.hidden) return;
+    if (e.key === "Escape") { closeRounds(); return; }
+    if (e.key !== "Tab") return;
+    const focusables = [...modal.querySelectorAll('button:not([disabled]):not(.modal-backdrop), a[href], select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !modal.contains(active))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !modal.contains(active))) { e.preventDefault(); first.focus(); }
+  });
 }
 
 function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + "%"; }
@@ -1595,13 +1621,15 @@ function setSelect(sel, pairs, value) {
 }
 function addCurrentUtilityRounds() {
   if (!TACTICS || !U_ROUND_MAP.size) return;
+  const before = QUEUE.length;
   let n = 0;
   for (const { meta, events } of U_ROUND_MAP.values()) {
     const reason = `${window.__uReasonBase} · ${events.length} cast${events.length === 1 ? "" : "s"} in this round`;
     if (queueAddRound(meta, "utility", reason, { team: U.team, map: U.map, side: U.side, filter: window.__uFilterLine })) n++;
   }
   saveQueue();
-  toast(`${n} utility round${n === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue`);
+  const added = QUEUE.length - before;
+  toast(added ? `${added} new utility round${added === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue` : `No new rounds added · all ${n} matching round${n === 1 ? "" : "s"} already in queue`);
 }
 
 /* ================= weapons ================= */
@@ -1755,6 +1783,7 @@ function renderWeapons() {
 }
 function addCurrentWeaponRounds() {
   if (!TACTICS || !W_ROUND_MAP.size) return;
+  const before = QUEUE.length;
   let n = 0;
   for (const r of W_ROUND_MAP.values()) {
     const evs = r.events || [];
@@ -1765,7 +1794,8 @@ function addCurrentWeaponRounds() {
     if (queueAddRound(r, "weapon", reason, { team: W.team, map: W.map, side: W.side, filter: window.__wFilterLine })) n++;
   }
   saveQueue();
-  toast(`${n} weapon round${n === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue`);
+  const added = QUEUE.length - before;
+  toast(added ? `${added} new weapon round${added === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue` : `No new rounds added · all ${n} matching round${n === 1 ? "" : "s"} already in queue`);
 }
 
 /* ================= review queue view ================= */
@@ -2042,11 +2072,26 @@ function bindTacticsControls() {
   window.addEventListener("hashchange", () => {
     const h = new URLSearchParams(location.hash.slice(1));
     if (h.get("queue")) { const n = hydrateQueueFromHash(h); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); renderQueueView(); }
-    if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); return; }
-    if (!h.get("view") && h.get("briefing")) { setView("methods"); return; }
+    if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); keepDeepLink(h); return; }
+    if (!h.get("view") && h.get("briefing")) { setView("methods"); keepDeepLink(h); return; }
     readHash();
+    const teamSel = $("#team-sel");
+    if (teamSel && DATA?.teams?.[state.team]) teamSel.value = state.team;
+    populateMaps();
+    document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
     setView(state.view);
+    if (h.get("finding") === "lotus-b") { openRounds("B", "all"); keepDeepLink(h); }
+    if (h.get("briefing")) keepDeepLink(h);
   });
+}
+function keepDeepLink(h) {
+  try {
+    const q = new URLSearchParams(location.hash.slice(1));
+    let changed = false;
+    if (h.get("finding") === "lotus-b") { q.set("finding", "lotus-b"); changed = true; }
+    if (h.get("briefing")) { q.set("briefing", h.get("briefing")); changed = true; }
+    if (changed) history.replaceState(null, "", "#" + q.toString());
+  } catch {}
 }
 
 async function init() {
@@ -2095,8 +2140,8 @@ async function init() {
   renderBriefing();
   renderBacktest();
   setView(state.view);
-  if (h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); }
-  if (h.get("briefing")) { setView("methods"); const el = $("#briefing"); if (el && !el.hidden) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }
+  if (h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); keepDeepLink(h); }
+  if (h.get("briefing")) { setView("methods"); keepDeepLink(h); const el = $("#briefing"); if (el && !el.hidden) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }
 }
 
 init().catch((err) => {
