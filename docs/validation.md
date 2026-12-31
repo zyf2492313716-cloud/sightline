@@ -226,3 +226,50 @@ The bootstrap scripts use fixed seeds (`20261231`), so repeated runs on the same
 - `docs/screenshots/radar-validation.png` — 10-map radar overlay.
 - `pipeline/site_conversion.py` — site assignment, Wilson intervals, thresholds and JSON writer.
 - `pipeline/backtest.py` — chronological holdout harness.
+
+## Coach flow and worked defensive review (2026-12-31)
+
+`pipeline/test_coach_flow.py` is a fresh-browser check of the click path a reviewer takes from the default opponent brief to a downloadable review queue. It is browser automation, not a coach usability study; no external coach or analyst has tested or timed this flow.
+
+Run from the repo root against a local static server:
+
+```bash
+python3 pipeline/test_coach_flow.py
+```
+
+Or against the deployed Pages build:
+
+```bash
+SIGHTLINE_BASE_URL=https://zyf2492313716-cloud.github.io/sightline/web/ python3 pipeline/test_coach_flow.py
+```
+
+Both runs passed on 2026-12-31 after commit `a770503`, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
+
+- default brief: NRG on Lotus 27 of 30 attack rounds; priority button reads `Add all 30 rounds to review`; both review prompts are visible at 1440×900; personnel totals are labelled across both sides with `65 map rounds`;
+- open-30 modal lists 30 rows; adding all 30 writes 30 unique queue rows;
+- utility map: NRG Lotus attack, Vyse Razorvine, click cell `23,24` through the canvas at its computed pixel position; chip reads 4 casts, rounds list reads `4 rounds match`, `Add shown (4)` adds the same 4 rounds; queue stays 30 unique rows with 34 reasons and 4 merged cards; arrow keys move the selected cell from `23,24` to `24,24` and Enter clears it;
+- review queue: `30 unique rounds · 1 group · 3 series · 34 reasons kept`, 30 cards, 4 merged cards;
+- copy share link: a second fresh browser context opens the clipboard URL and restores the same 30 ids and 34 reasons;
+- download Markdown: 30 round headings, 34 `Why it is here` lines; reload keeps the same summary;
+- Methods: `Showing 4 of 17 eligible comparison rows`, `54.5% vs 81.2%` on the MIBR Lotus plant-rate row in both the comparison row and its note (no 81.3 or 54.6 variant), and the old absolute `Every rate has a visible denominator` sentence is gone;
+- self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
+- weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`;
+- mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
+- no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
+
+`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if either committed file drifts. The five queued rounds are a contrast selection, not a ranked model output:
+
+- R6 and R9: the two no-plant rounds in the 2025-01-18 game, one Cloud9 win and one loss.
+- R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2).
+- R23: the latest C-site plant where Cloud9 was behind at the plant and lost (2v3), from the 2025-08-30 game.
+
+Committed 2026-12-31:
+
+| File | SHA-256 |
+|---|---|
+| `docs/examples/nrg-lotus-defensive-review.md` | `6ebb7a63b6e969dc9bd120931c8b2153a740c7c571110aef05265c5fb9f4ca0a` |
+| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `fe8a9116192cfb139fc8b1e6f59e1259cb5dfdce5f57ffd946e93e37e4c01f05` |
+| `pipeline/nrg_lotus_case.py` | `a23627e574214e25f122a14ccb03531f3b33eb5569769708d4f3d939336e49e1` |
+
+The defensive review states counts only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, and the observed player-count and site splits. It makes no causal claim, does not estimate time saved and has not been validated by a coach.
