@@ -243,7 +243,7 @@ Or against the deployed Pages build:
 SIGHTLINE_BASE_URL=https://zyf2492313716-cloud.github.io/sightline/web/ python3 pipeline/test_coach_flow.py
 ```
 
-Both runs passed on 2026-12-31 after commit `a770503`, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
+Both runs passed on 2026-12-31 after commit `b60766f`, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
 
 - default brief: NRG on Lotus 27 of 30 attack rounds; priority button reads `Add all 30 rounds to review`; both review prompts are visible at 1440×900; personnel totals are labelled across both sides with `65 map rounds`;
 - open-30 modal lists 30 rows; adding all 30 writes 30 unique queue rows;
@@ -254,22 +254,24 @@ Both runs passed on 2026-12-31 after commit `a770503`, in headless Google Chrome
 - Methods: `Showing 4 of 17 eligible comparison rows`, `54.5% vs 81.2%` on the MIBR Lotus plant-rate row in both the comparison row and its note (no 81.3 or 54.6 variant), and the old absolute `Every rate has a visible denominator` sentence is gone;
 - self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
 - weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
-- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order matched pair A (5v4), matched pair B (3v2), Behind-state example (4v5), two No-plant controls; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
 - mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
 - no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
 
-`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if either committed file drifts. The five queued rounds are a contrast selection, not a ranked model output:
+`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if either committed file drifts. The five queued rounds follow stated pick rules, not a ranked model output:
 
-- R6 and R9: the two no-plant rounds in the 2025-01-18 game, one Cloud9 win and one loss.
-- R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2).
-- R23: the latest C-site plant where Cloud9 was behind at the plant and lost (2v3), from the 2025-08-30 game.
+- R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2). R11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); the pair matches site, game and lead size, not total alive or economy.
+- R15: the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A), from the 2025-08-30 game.
+- R6 and R9: two of the three no-plant rounds and the two in the 2025-01-18 game, one Cloud9 win and one loss. The third, 2025-03-21 G1 R18, was a loss and is not queued.
 
-Committed 2026-12-31:
+The script now also rebuilds the five-round timeline table from GRID event timestamps relative to freeze end, rounded down to the whole second. It asserts that pre-plant kill counts agree with the event-replayed alive counts at the plant and that no queued round has a revive or reversal. R15 has one Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is shown separately and not counted as a duel.
+
+Committed 2026-12-31 as `b60766f` with `docs/validation.md` following in the next commit:
 
 | File | SHA-256 |
 |---|---|
-| `docs/examples/nrg-lotus-defensive-review.md` | `6ebb7a63b6e969dc9bd120931c8b2153a740c7c571110aef05265c5fb9f4ca0a` |
-| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `fe8a9116192cfb139fc8b1e6f59e1259cb5dfdce5f57ffd946e93e37e4c01f05` |
-| `pipeline/nrg_lotus_case.py` | `a23627e574214e25f122a14ccb03531f3b33eb5569769708d4f3d939336e49e1` |
+| `docs/examples/nrg-lotus-defensive-review.md` | `e0562336590428346ab0f100186d6e9c555b8f4d1ab9eff24d8405a7a18e068f` |
+| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `47358d224056376dcb99b6056edc7f73b8291511ced8e357d43c834b3157e9a8` |
+| `pipeline/nrg_lotus_case.py` | `06c9d45971116a8e0ea5e27636e5b332a87a3b1f8d5734216bae9f3b8879dcb9` |
 
-The defensive review states counts only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, and the observed player-count and site splits. It makes no causal claim, does not estimate time saved and has not been validated by a coach.
+The defensive review states counts and feed-recorded event times only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, the observed player-count and site splits, and the five queued timelines. It makes no causal claim, does not estimate time saved and has not been validated by a coach.
