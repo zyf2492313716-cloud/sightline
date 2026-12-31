@@ -153,10 +153,21 @@ function addRoundsToQueue(rounds, kind, makeReason, extra = {}) {
 function queueAddSelfLosses() {
   const { losses } = tacticalReview();
   if (!losses.length) return;
+  const before = QUEUE.length;
   const filters = "Self scout · Cloud9 on Lotus · lost even-player B plants";
-  const n = addRoundsToQueue(losses, "self", (r) => `Lost even-player Lotus B post-plant (${r.alivePlant}v${r.aliveDef} at plant${r.firstBlood === true ? ", Cloud9 first blood" : r.firstBlood === false ? ", opponent first blood" : ""})`, { team: "Cloud9", map: "lotus", side: "attack", filter: filters });
-  toast(`${n} self-scout round${n === 1 ? "" : "s"} in review queue`);
+  addRoundsToQueue(losses, "self", (r) => `Lost even-player Lotus B post-plant (${r.alivePlant}v${r.aliveDef} at plant${r.firstBlood === true ? ", Cloud9 first blood" : r.firstBlood === false ? ", opponent first blood" : ""})`, { team: "Cloud9", map: "lotus", side: "attack", filter: filters });
+  const added = QUEUE.length - before;
+  toast(added ? `${added} new self-scout round${added === 1 ? "" : "s"} added to review queue` : `All ${losses.length} even-player B rounds are already in the review queue`);
   updateQueueCount();
+}
+function queueAddLostSiteRounds(rows, site) {
+  const before = QUEUE.length;
+  const filters = `Self scout · Cloud9 on Lotus · lost ${site}-site plants`;
+  addRoundsToQueue(rows, "self", (r) => `Lost Lotus ${site}-site post-plant (${r.alivePlant}v${r.aliveDef} at plant${r.firstBlood === true ? ", Cloud9 first blood" : r.firstBlood === false ? ", opponent first blood" : ""})`, { team: "Cloud9", map: "lotus", side: "attack", filter: filters });
+  const added = QUEUE.length - before;
+  saveQueue();
+  updateQueueCount();
+  return added;
 }
 function queueAddFinding(f) {
   if (!f) return;
@@ -821,7 +832,7 @@ function tacticalReviewHtml() {
     <div class="fr-actions">
       <button type="button" id="review-download">Download review sheet (.md)</button>
       <button type="button" id="review-copy">Copy review sheet</button>
-      <button type="button" id="review-add-self">Add to review queue</button>
+      <button type="button" id="review-add-self">Add the ${losses.length} even-player B rounds to review queue</button>
       <span>Facts, hypothesis and unanswered questions are kept separate. This is a review target, not a causal claim.</span>
     </div>
   </div>`;
@@ -1099,6 +1110,23 @@ function renderModal() {
       <div class="res ${r.won ? "won" : "lost"}">${r.won ? "WON" : "LOST"}</div>
     </div>`;
   }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;
+  const actions = $("#modal-actions"), addLost = $("#modal-add-lost"), actionNote = $("#modal-actions-note");
+  if (actions && addLost && actionNote) {
+    if (site !== "other" && MODAL.view === "lost" && rows.length) {
+      actions.hidden = false;
+      const siteName = site.toUpperCase();
+      addLost.textContent = `Add all ${rows.length} lost ${siteName}-site rounds to review`;
+      actionNote.textContent = `Includes every lost ${siteName}-site post-plant shown above, not only the even-player subset.`;
+      addLost.onclick = () => {
+        const added = queueAddLostSiteRounds(rows, siteName);
+        actionNote.textContent = added ? `${added} new round${added === 1 ? "" : "s"} added. All ${rows.length} lost ${siteName}-site rounds are now in the review queue.` : `All ${rows.length} lost ${siteName}-site rounds are already in the review queue.`;
+      };
+    } else {
+      actions.hidden = true;
+      addLost.onclick = null;
+      actionNote.textContent = "";
+    }
+  }
   modal.hidden = false;
 }
 
@@ -1897,9 +1925,12 @@ function bindTacticsControls() {
     if (ev.key === "Enter" || ev.key === " ") return;
     let cell = U.cell;
     if (!cell) {
+      // The first arrow press lands on the busiest populated bin instead of
+      // stepping out of it into an empty neighbour.
       const top = Object.entries(LAST_U_GRID || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-      cell = top ? top[0] : `${Math.floor(gridN / 2)},${Math.floor(gridN / 2)}`;
-      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") return;
+      if (!top) return;
+      U.cell = top[0];
+      renderUtility(); syncHash(); return;
     }
     let [ix, iy] = cell.split(",").map(Number);
     if (ev.key === "ArrowLeft") ix = Math.max(0, ix - 1);

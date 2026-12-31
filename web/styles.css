@@ -230,6 +230,10 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .modal-tabs{display:flex;gap:6px;margin-bottom:9px;flex-wrap:wrap}
 .modal-tabs button{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;background:#151e19;border:1px solid #344437;color:#b8c9b9;border-radius:4px;padding:5px 8px;cursor:pointer}
 .modal-tabs button.on{background:var(--lime);border-color:var(--lime);color:#11160b;font-weight:800}
+.modal-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:1px solid #263224;padding-top:11px;margin-top:2px}
+.modal-actions[hidden]{display:none}
+.modal-actions button{font:inherit;font-size:11.5px;font-weight:700;color:#11160b;background:var(--lime);border:1px solid var(--lime);border-radius:5px;padding:7px 11px;cursor:pointer}
+.modal-actions span{font-size:10.5px;line-height:1.45;color:#aebdb2;flex:1 1 220px}
 .rounds-list{overflow:auto;border-top:1px solid #263224;scrollbar-width:thin;scrollbar-color:#2f4033 #11171b}
 .rounds-list::-webkit-scrollbar{width:8px}
 .rounds-list::-webkit-scrollbar-thumb{background:#2f4033;border-radius:8px}
