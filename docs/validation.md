@@ -278,12 +278,12 @@ Final 2027-01-01 R14 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_cas
 |---|---|
 | `docs/examples/nrg-lotus-defensive-review.md` | `1ab9b756055dc3e3423a1fa90efc3d7f336f2318199faff84ed3f02f94b32f84` |
 | `docs/examples/nrg-lotus-queue-coverage.md` | `b5467782f44b471125d485bb56d68a9693cb2573eca105834c257fe5ededbef9` |
-| `docs/examples/sightline-practice-block.md` | `7027514230fee2459cee74f1607e934e14161f06c6d74f008476606f3b874f62` |
+| `docs/examples/sightline-practice-block.md` | `11f5f6c3ae87aa16e9a4407505a0ee850e80a13d12982e313a3f9ce5c380fe50` |
 | `pipeline/fixtures/nrg-lotus-defense-queue.json` | `054ce1b7afc0d9e8cdf46f777bafe6eef22f93db762451ec00e498511ddbc0bc` |
 | `pipeline/fixtures/nrg-lotus-queue-coverage.json` | `831e7f28e751399584e5be80a8f9ed234646dfeb8d3c071231bc650be9ed43ac` |
 | `web/worked-case.js` | `dce635dca319f7720efb9169c519ff67ebce5cd845ad8d8e41fe9bc33ee87df3` |
 | `web/worked-review.html` | `a2271fcafc6da85748c1aada62d7c30972a798fcdfd770f8212ba5050954eca9` |
-| `web/app.js` | `cc43c24a6c4fc2c04b0a4d0ab70f7b0f74f09379bbf83dd6526122d45b787498` |
+| `web/app.js` | `de6fe894a4642f573ad6a49db697e765c541ae2df48a31dcabf5fbf6e4e31388` |
 | `web/index.html` | `3c170812cafed53f05f2936a2b0d4db91b91e2a45d5336ff9208d845bb60bcd1` |
 | `pipeline/nrg_lotus_case.py` | `18ffb34704a9538d64763ff6b48df018fbbed7a58aa55ffd76a9c656ba5ebf7d` |
 | `pipeline/queue_coverage.py` | `be60f280e2539c490e410a5ed7d144c52d6083e7988dde8f95ba7e850a8d1859` |

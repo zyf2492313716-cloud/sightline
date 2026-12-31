@@ -32,7 +32,7 @@ This is a review agenda built from GRID round records. It points to round IDs an
 - Team: Cloud9 · Map: Lotus · Side: defense · Result: won
 - Detail: Start here · comparison A · post-plant C9 win · 5v4 at plant · Site C
 - Record: 5v4 at plant (0:49) → first C9 post-plant kill at 1:13 → C9 recorded 4 kills and conceded 3 → defused at 1:27 · compare with comparison B in Round 11: same site and +1 lead, but 3v2 at plant
-- Question: What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53: utility, position or trade?
+- Question: 5v4 at plant, defused at 1:27: which first post-plant exchange kept Cloud9 ahead?
 - What I saw:
 
 - Counter / rehearsal:

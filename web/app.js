@@ -234,8 +234,8 @@ function todayLocal() {
 
 function roundReviewQuestion(it) {
   const text = `${it.title || ""} ${(it.reasons || []).join(" ")}`.toLowerCase();
-  if (text.includes("3v1 at 0:46") || text.includes("comparison b")) return "What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53: utility, position or trade?";
   if (text.includes("comparison a") || text.includes("5v4 at plant")) return "5v4 at plant, defused at 1:27: which first post-plant exchange kept Cloud9 ahead?";
+  if (text.includes("comparison b") || text.includes("3v1 at 0:46")) return "What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53: utility, position or trade?";
   if (text.includes("behind-state") || text.includes("4v5 at plant")) return "4v5 at plant, defused at 1:38: what let Cloud9 win player-down, and is it repeatable?";
   if (text.includes("no-plant") || text.includes("no plant")) {
     if (it.won === true) return "No plant and a 5-to-4 kill edge, last kill at 1:18: what stopped the plant before it started?";
