@@ -13,6 +13,9 @@ import csv
 import json
 import pathlib
 import sys
+from datetime import datetime
+
+import zstandard as zstd
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -23,14 +26,15 @@ OUT_MD = ROOT / "docs" / "examples" / "nrg-lotus-defensive-review.md"
 OUT_JSON = HERE / "fixtures" / "nrg-lotus-defense-queue.json"
 LIVE_BASE = "https://zyf2492313716-cloud.github.io/sightline/web/"
 
-# Chosen for contrast, not by an automated ranking:
-# R6 / R9 are the two no-plant rounds in the same game (one won, one lost).
-# R4 / R11 are C-site plants in the same game with Cloud9 +1 alive at plant (one won, one lost).
-# R23 is the latest C-site plant where Cloud9 was behind at plant and lost.
+# Chosen by stated rules before any VOD was watched:
+# R4 / R11 are C-site plants in the same game with Cloud9 +1 alive at plant;
+# R11 is the only C-site lead Cloud9 lost in the sample, R4 is a same-game 5v4 win.
+# R15 is the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A).
+# R6 / R9 are two of the three no-plant rounds, both in the same game (one won, one lost).
 PICKED = [
     ("2748746-67293f23-r4", "pair_a"),
     ("2748746-67293f23-r11", "pair_b"),
-    ("2843069-876e4568-r23", "recent"),
+    ("2843069-876e4568-r15", "comeback"),
     ("2748746-67293f23-r6", "control_win"),
     ("2748746-67293f23-r9", "control_loss"),
 ]
@@ -75,6 +79,8 @@ def load_case_rounds():
             "event": r.get("event") or "",
             "game": r["game_no"],
             "round": r["round_no"],
+            "roundStart": r.get("round_start") or "",
+            "flags": r.get("state_flags") or {},
             "planted": planted,
             "site": site,
             "aliveNRG": alive_nrg,
@@ -100,6 +106,112 @@ def summarize(rows):
     return {"planted": planted, "no_plant": no_plant, "ahead": ahead, "even": even, "behind": behind, "sites": sites, "series": series}
 
 
+
+def _parse_ts(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def load_timelines(rows):
+    """Read feed timestamps for the queued rounds and cross-check alive counts.
+
+    Clocks are seconds relative to the end of freeze time (the feed's
+    round-ended-freezetime event), rounded to the nearest second. Counts are
+    player-killed-player events; the queued rounds have no revives or
+    reversals, which validate() asserts against read_rounds' state flags.
+    """
+    by_id = {r["id"]: r for r in rows}
+    wanted = {}
+    by_sid = {}
+    for rid in [x[0] for x in PICKED]:
+        r = by_id[rid]
+        assert not any(r["flags"].get(k) for k in ("revives", "reversals", "selfkills", "orphanReversals")), (rid, r["flags"])
+        key = (r["sid"], r["gameId"], _parse_ts(r["roundStart"]))
+        wanted[key] = rid
+        by_sid.setdefault(r["sid"], set()).add((r["gameId"], _parse_ts(r["roundStart"])))
+    raw = {}
+    for sid, keys in by_sid.items():
+        feed = sc.DATA_DIR / "val" / f"events_{sid}_grid.jsonl.zst"
+        cur = None
+        cur_id = None
+        with zstd.open(feed, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                env = json.loads(line)
+                now = _parse_ts(env["occurredAt"])
+                for ev in env.get("events", []):
+                    et = ev.get("type")
+                    a = ev.get("actor") or {}
+                    if et == "game-started-round":
+                        st = a.get("state", {})
+                        key = ((st.get("id") or ""), now)
+                        if key in keys:
+                            cur_id = wanted[(sid, key[0], key[1])]
+                            players = {}
+                            teams = {}
+                            for tm in st.get("teams", []) or []:
+                                tname = tm.get("name")
+                                teams[str(tm.get("id"))] = tname
+                                for pl in tm.get("players", []) or []:
+                                    players[str(pl.get("id"))] = tname
+                            cur = {"id": cur_id, "teams": teams, "players": players, "freeze": None,
+                                   "kills": [], "other": [], "plant": None, "defuse": None, "end": None, "winnerId": None, "done": False}
+                            raw[cur_id] = cur
+                        else:
+                            cur = None
+                    elif cur is not None and et and not cur["done"]:
+                        if et == "round-ended-freezetime":
+                            cur["freeze"] = now
+                        elif et == "player-killed-player":
+                            target = ev.get("target") or {}
+                            cur["kills"].append((now, cur["players"].get(str(a.get("id"))), cur["players"].get(str(target.get("id")))))
+                        elif et in ("player-teamkilled-player", "player-selfkilled-player"):
+                            cur["other"].append((now, "teamkill" if et == "player-teamkilled-player" else "selfkill", cur["players"].get(str(a.get("id")))))
+                        elif et == "player-completed-plantBomb":
+                            cur["plant"] = now
+                        elif et == "player-completed-defuseBomb":
+                            cur["defuse"] = now
+                        elif et == "team-won-round":
+                            cur["winnerId"] = str(a.get("id"))
+                            cur["end"] = now
+                            cur["done"] = True
+    out = {}
+    for rid, r in by_id.items():
+        if rid not in raw:
+            continue
+        c = raw[rid]
+        freeze = c["freeze"] or _parse_ts(r["roundStart"])
+        assert c["end"] is not None, rid
+        pre = [k for k in c["kills"] if not r["planted"] or c["plant"] is None or k[0] < c["plant"]]
+        post = [k for k in c["kills"] if r["planted"] and c["plant"] is not None and k[0] >= c["plant"]]
+        assert all(k[1] in ("Cloud9", "NRG") and k[2] in ("Cloud9", "NRG") for k in c["kills"]), (rid, c["kills"])
+        if r["planted"]:
+            assert c["plant"] is not None, rid
+            # No revives on these rounds: dead players before plant equal 5 minus alive at plant.
+            assert 5 - sum(1 for k in pre if k[1] == "Cloud9" and k[2] == "NRG") == r["aliveNRG"], (rid, "NRG alive mismatch")
+            assert 5 - sum(1 for k in pre if k[1] == "NRG" and k[2] == "Cloud9") == r["aliveC9"], (rid, "C9 alive mismatch")
+        winner = "Cloud9" if r["c9Won"] else "NRG"
+        assert c["teams"].get(c["winnerId"]) == winner, (rid, c["teams"], c["winnerId"])
+        def clk(t):
+            sec = max(0, int((t - freeze).total_seconds()))
+            return f"{sec // 60}:{sec % 60:02d}"
+        other = []
+        for when, kind, team in c["other"]:
+            if when <= c["end"]:
+                sec = max(0, int((when - freeze).total_seconds()))
+                other.append(f"{team} {kind} {sec // 60}:{sec % 60:02d}")
+        out[rid] = {
+            "other": other,
+            "preC9": sum(1 for k in pre if k[1] == "Cloud9" and k[2] == "NRG"),
+            "preNRG": sum(1 for k in pre if k[1] == "NRG" and k[2] == "Cloud9"),
+            "postC9": sum(1 for k in post if k[1] == "Cloud9" and k[2] == "NRG"),
+            "postNRG": sum(1 for k in post if k[1] == "NRG" and k[2] == "Cloud9"),
+            "plant": clk(c["plant"]) if c["plant"] else None,
+            "end": clk(c["end"]),
+            "endType": "Defused" if c["defuse"] else "Elimination",
+        }
+    assert set(out) == set(x[0] for x in PICKED), set(out)
+    return out
+
+
 def validate(rows):
     s = summarize(rows)
     assert len(rows) == 30, len(rows)
@@ -117,12 +229,14 @@ def validate(rows):
     assert by_id["2748746-67293f23-r9"]["planted"] is False and by_id["2748746-67293f23-r9"]["c9Won"] is False
     assert (by_id["2748746-67293f23-r4"]["site"], by_id["2748746-67293f23-r4"]["diff"], by_id["2748746-67293f23-r4"]["c9Won"]) == ("C", 1, True)
     assert (by_id["2748746-67293f23-r11"]["site"], by_id["2748746-67293f23-r11"]["diff"], by_id["2748746-67293f23-r11"]["c9Won"]) == ("C", 1, False)
-    r23 = by_id["2843069-876e4568-r23"]
-    assert (r23["site"], r23["diff"], r23["c9Won"]) == ("C", -1, False)
-    latest_behind_loss = sorted(
-        [r for r in s["behind"] if r["site"] == "C" and r["nrgWon"]], key=lambda r: (r["date"], r["id"])
-    )[-1]
-    assert latest_behind_loss["id"] == "2843069-876e4568-r23"
+    r15 = by_id["2843069-876e4568-r15"]
+    assert (r15["site"], r15["diff"], r15["c9Won"], r15["aliveNRG"], r15["aliveC9"]) == ("A", -1, True, 5, 4)
+    behind_wins = sorted([r for r in s["behind"] if r["c9Won"]], key=lambda r: (r["date"], r["id"]))
+    assert len(behind_wins) == 2 and behind_wins[-1]["id"] == "2843069-876e4568-r15"
+    c_ahead = [r for r in s["planted"] if r["site"] == "C" and r["diff"] > 0]
+    assert len(c_ahead) == 5 and sum(r["c9Won"] for r in c_ahead) == 4
+    assert [r["id"] for r in c_ahead if not r["c9Won"]] == ["2748746-67293f23-r11"]
+    assert len(s["no_plant"]) == 3 and sorted(r["id"] for r in s["no_plant"] if r["sid"] == "2748746") == ["2748746-67293f23-r6", "2748746-67293f23-r9"]
     return s
 
 
@@ -134,16 +248,16 @@ def build_queue(rows):
         won = r["c9Won"]
         if label == "pair_a":
             title = "Start here · matched pair A · post-plant C9 win · 5v4 at plant · Site C"
-            reason = "C9 ahead at plant on C (5 alive vs NRG 4) and converted · watch with matched pair B in Round 11"
+            reason = "C9 ahead at plant on C (5 alive vs NRG 4) and converted · compare with matched pair B in Round 11: same site and +1 lead, but 3v2 at plant"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
         elif label == "pair_b":
             title = "Start here · matched pair B · post-plant C9 loss · 3v2 at plant · Site C"
-            reason = "C9 ahead at plant on C (3 alive vs NRG 2) and lost · same lead and site as matched pair A in Round 4"
+            reason = "C9 ahead at plant on C (3 alive vs NRG 2) and lost · same site and +1 lead as Round 4, but 3v2 at plant rather than 5v4"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
-        elif label == "recent":
-            title = "Recent check · post-plant C9 loss · 2v3 at plant · Site C"
-            reason = "Latest NRG Lotus attack in the sample · C9 behind at the C plant (2 alive vs NRG 3) and lost"
-            filt = "NRG Lotus attack · post-plant · C9 behind at plant · Site C"
+        elif label == "comeback":
+            title = "Behind-state example · post-plant C9 win · 4v5 at plant · Site A"
+            reason = "C9 behind at the A plant (4 alive vs NRG 5) and won · latest of the two behind-state wins in the sample"
+            filt = "NRG Lotus attack · post-plant · C9 behind at plant · Site A"
         elif label == "control_win":
             title = "No-plant control · Cloud9 won"
             reason = "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
@@ -170,7 +284,7 @@ def encode_queue(items):
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
-def render_md(rows, items, token):
+def render_md(rows, items, token, timelines):
     s = summarize(rows)
     by_id = {r["id"]: r for r in rows}
     url = f"{LIVE_BASE}#view=review&queue={token}"
@@ -187,14 +301,24 @@ def render_md(rows, items, token):
         site = r["site"] or "—"
         result = "Cloud9 won" if r["c9Won"] else "NRG won"
         why = {
-            "pair_a": "Start here. Matched pair A: C9 +1 alive at a C plant; converted.",
-            "pair_b": "Start here. Matched pair B: same +1 lead and site as pair A; lost.",
-            "recent": "Recent check: latest round in the sample, C9 behind at C.",
-            "control_win": "No-plant control: the only no-plant defensive win. Compare with Round 9.",
-            "control_loss": "No-plant control: no plant, still lost. What broke before the plant?",
+            "pair_a": "Start here. Matched pair A: C9 +1 alive at a C plant (5v4); converted.",
+            "pair_b": "Start here. Matched pair B: same site and +1 lead as pair A, but 3v2 at plant; lost.",
+            "comeback": "Behind-state example: C9 down a player at the A plant (4v5); won. Latest of two behind-state wins.",
+            "control_win": "No-plant control: one of two no-plant rounds in the same game; Cloud9 won.",
+            "control_loss": "No-plant control: the other no-plant round in the same game; lost.",
         }[label]
         picked_rows.append(
             f"| {r['date']} · {r['event']} · G{r['game']} R{r['round']} | {site} | {alive} | {result} | {why} |"
+        )
+    timeline_rows = []
+    for rid, label in PICKED:
+        r = by_id[rid]
+        t = timelines[rid]
+        plant = t["plant"] or "—"
+        post = f"{t['postC9']}–{t['postNRG']}" if r["planted"] else "—"
+        other = ", ".join(t["other"]) if t["other"] else "—"
+        timeline_rows.append(
+            f"| G{r['game']} R{r['round']} | {plant} | {t['preC9']}–{t['preNRG']} | {post} | {other} | {t['end']} | {t['endType']} | {'Cloud9 won' if r['c9Won'] else 'NRG won'} |"
         )
     md = f"""# NRG on Lotus: where Cloud9's defensive rounds were actually decided
 
@@ -246,25 +370,41 @@ C is both the most frequent plant site (15 of 27) and the lowest Cloud9 conversi
 |---|---|---:|---:|---:|
 {chr(10).join(series_rows)}
 
-## Five rounds to review
+## Five-round review order
 
-If the meeting only has 10 minutes, watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 23 as the recent check. Keep Round 6 and Round 9 as the no-plant control if there is time.
+Watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 15, the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A). Keep Round 6 and Round 9 as the no-plant control if there is time.
 
-Five rounds are queued in that review order, chosen for contrast rather than by an automated ranking. Round 4 and Round 11 are C-site plants in the same game where Cloud9 had a one-player lead at the plant, split one win and one loss. Round 23 is the latest C-site round where Cloud9 was behind at the plant and lost. Round 6 and Round 9 are the two no-plant rounds in the same game, split one win and one loss.
+Five rounds are queued in that order. The pick rules were written before any VOD was watched:
+
+- **Matched pair (Rounds 4 and 11):** C-site plants in the same game where Cloud9 had a one-player lead at the plant. Round 11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); Round 4 is a same-game 5v4 win as the comparison. The pair matches site, game and the size of the lead, not total alive: Round 4 plants at 5v4, Round 11 at 3v2. Economy, agents, utility and positions are not matched.
+- **Behind-state example (Round 15):** the latest of the two rounds Cloud9 won after reaching the plant behind. It is one look at the more common behind state (2 wins in 14), not a matched control.
+- **No-plant controls (Rounds 6 and 9):** two of the three no-plant rounds in the sample and the two in the same game, split one win and one loss. The third, 2025-03-21 G1 R18, was also a loss and is not queued.
 
 | Round | Site | Alive at plant | Result | Why it is here |
 |---|---|---|---|---|
 {chr(10).join(picked_rows)}
 
+### What the event record shows
+
+Clocks are seconds after the end of freeze time, taken from GRID event timestamps and rounded down to the whole second. Kill counts are `player-killed-player` events by team: C9–NRG. None of these five rounds has a revive or reversal in the feed. Round 15 also has a Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is listed separately and not counted as a duel.
+
+| Round | Plant | Kills before plant | Kills after plant | Other deaths | Round ended | Final action | Result |
+|---|---|---:|---:|---|---:|---|---|
+{chr(10).join(timeline_rows)}
+
+Read across the two C-site lead rounds. Cloud9 got the first post-plant kill in both: at 1:13 in Round 4 and at 0:46 in Round 11. The record then splits. In Round 4 Cloud9 traded three deaths for four NRG kills and defused at 1:27. In Round 11 NRG won the next three duels, at 0:53, 1:05 and 1:16. In Round 15 Cloud9 was down a player at the plant and still took five of the six post-plant duels, defusing at 1:38. In Round 9 NRG got the first kill at 0:08 and won five duels to one; Round 6 went the other way, 5–4 to Cloud9, with the last kill at 1:18.
+
+The feed records duel order and clock times, not spacing, utility or economy, so it can point the VOD review at those minutes but cannot say why a duel went one way.
+
 Open the queue: {url}
 
-The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue opens in that review order: cards 1 and 2 are marked Start here, card 3 is the recent check, cards 4 and 5 are no-plant controls. Each title carries the state at plant and the contrast so a card can be read without reopening this page.
+The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue opens in that review order: cards 1 and 2 are marked Start here, card 3 is the behind-state example, cards 4 and 5 are no-plant controls. Each title carries the state at plant and the contrast so a card can be read without reopening this page.
 
 ## Questions for the review session
 
-1. **No plant (Rounds 6 and 9):** one hold and one loss before the spike went down. What differed in the first contact and the site anchor?
-2. **Matched C-site leads (Rounds 4 and 11):** both C plants, both Cloud9 +1 alive at the plant. What did Cloud9 do with the first post-plant duel, the trade spacing and the utility left after plant in each? What changed between the 5v4 win and the 3v2 loss?
-3. **Recent check (Round 23):** how did Cloud9 arrive at a 2v3 at the C plant, and what did the retake look like once NRG had the spike down?
+1. **No plant (Rounds 6 and 9):** Round 9 conceded the first kill at 0:08 and lost five duels to one. Round 6 went 5–4 to Cloud9 and ended at 1:18. What differed in the first contact and the site anchor?
+2. **Matched C-site leads (Rounds 4 and 11):** both C plants, both Cloud9 +1 alive, 5v4 in Round 4 and 3v2 in Round 11. Both got the first post-plant kill, then Round 4 closed with four NRG kills and a defuse at 1:27 while Round 11 lost the next three duels. What changed in trade spacing and utility left after the plant?
+3. **Behind-state example (Round 15):** down a player at the 4v5 A plant, Cloud9 took five of six post-plant duels and defused at 1:38 after conceding one duel at 1:16. What held the retake together after that death?
 
 These are VOD prompts. They are not claims that one action caused the result.
 
@@ -274,6 +414,8 @@ These are VOD prompts. They are not claims that one action caused the result.
 - **Small cells.** Seven, six and fourteen rounds are small samples; the rates are counts, not stable estimates. One round moves the "ahead" rate by double digits.
 - **Site assignment is geometric.** A plant is assigned to the nearest site centre on the Lotus minimap; it is not a coach's site call.
 - **Alive counts are event-replayed.** They come from kills, self/team kills, revives, reversals and abnormals before the plant; they do not describe spacing or utility.
+- **The matched pair is not fully matched.** Round 4 plants at 5v4 and Round 11 at 3v2: site, game and the one-player margin match, total players alive, economy, agents and utility do not.
+- **Timeline clocks are feed-derived.** They are GRID event timestamps relative to the end of freeze time, rounded down to the whole second, not broadcast clock overlays. Kill counts are player-kills events; no revive or reversal occurs in the five queued rounds.
 - **Not a validated coach workflow.** No external coach has reviewed or timed this queue; the case shows the review target the event record surfaces, not measured time saved or confirmed impact.
 
 ## Reproduce
@@ -292,11 +434,12 @@ def main():
     rows = load_case_rounds()
     validate(rows)
     items = build_queue(rows)
+    timelines = load_timelines(rows)
     token = encode_queue(items)
-    md = render_md(rows, items, token)
+    md = render_md(rows, items, token, timelines)
     payload = {
         "generatedBy": "pipeline/nrg_lotus_case.py",
-        "source": "GRID event feed via pipeline/site_conversion.py",
+        "source": "GRID event feed via pipeline/site_conversion.py; timelines from feed timestamps relative to freeze end",
         "sample": {"series": 3, "rounds": len(rows), "nrgAttackRounds": len(rows)},
         "counts": {
             "planted": len([r for r in rows if r["planted"]]),
@@ -306,6 +449,7 @@ def main():
             "cloud9PostPlantWins": sum(r["c9Won"] for r in rows if r["planted"]),
             "cloud9NoPlantWins": sum(r["c9Won"] for r in rows if not r["planted"]),
         },
+        "timelines": timelines,
         "queue": {"version": 1, "count": len(items), "items": items},
     }
     js = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"

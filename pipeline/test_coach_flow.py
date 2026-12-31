@@ -215,11 +215,28 @@ def run(base_url, shots_dir=None):
         cards = page3.locator("#q-list .q-card")
         assert "matched pair A" in cards.nth(0).inner_text(), "review order should start with matched pair A"
         assert "matched pair B" in cards.nth(1).inner_text()
-        assert "Recent check" in cards.nth(2).inner_text()
+        assert "Behind-state example" in cards.nth(2).inner_text()
         assert "No-plant control" in cards.nth(3).inner_text() and "No-plant control" in cards.nth(4).inner_text()
         qtext = page3.text_content("#q-list").lower()
         assert "cloud9 · lotus · defense" in qtext
-        assert "5v4 at plant" in qtext and "3v2 at plant" in qtext and "2v3 at plant" in qtext
+        assert "5v4 at plant" in qtext and "3v2 at plant" in qtext and "4v5 at plant" in qtext
+        assert "2v3 at plant" not in qtext
+        order = page3.evaluate("""async () => {
+          const { compareQueueOrder } = await import("./app.js");
+          const items = [
+            {id: "a", kind: "defense", priority: 3, date: "2025-01-01"},
+            {id: "b", kind: "defense", priority: 1, date: "2025-01-01"},
+            {id: "c", kind: "scout", priority: null, date: "2025-02-01"},
+            {id: "d", kind: "utility", priority: null, date: "2025-03-01"},
+            {id: "e", kind: "defense", priority: null, date: "2025-04-01"},
+            {id: "f", kind: "defense", priority: 2, date: "2025-01-01"}
+          ];
+          for (const x of items) for (const y of items) for (const z of items) {
+            if (compareQueueOrder(x, y) < 0 && compareQueueOrder(y, z) < 0 && !(compareQueueOrder(x, z) < 0)) return ["cycle", x.id, y.id, z.id];
+          }
+          return [...items].sort(compareQueueOrder).map((x) => x.id);
+        }""")
+        assert order == ["b", "f", "a", "e", "d", "c"], order
         assert not err3, err3
         ctx3.close()
 

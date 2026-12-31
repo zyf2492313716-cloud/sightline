@@ -116,6 +116,13 @@ function updateQueueCount() {
   el.classList.toggle("zero", !QUEUE.length);
 }
 function kindRank(k) { return k === "defense" ? 4 : k === "weapon" ? 2 : k === "self" ? 3 : k === "utility" ? 1 : 0; }
+function queueItemTier(it) { return it.kind === "defense" && it.priority ? 0 : 1; }
+function compareQueueOrder(a, b) {
+  const ta = queueItemTier(a), tb = queueItemTier(b);
+  if (ta !== tb) return ta - tb;
+  if (ta === 0) return Number(a.priority) - Number(b.priority) || String(a.id).localeCompare(String(b.id));
+  return String(b.date + b.id).localeCompare(String(a.date + a.id));
+}
 function queueAddRound(round, kind, reason, extra = {}) {
   if (!round || !round.id) return false;
   let item = QUEUE.find((x) => x.id === round.id);
@@ -197,10 +204,7 @@ function queueMarkdown() {
       "- Defense-review rows are a worked example from a descriptive record; they set a review target, not a cause.", "");
   }
   if (!QUEUE.length) lines.push("_No rounds queued._");
-  [...QUEUE].sort((a, b) => {
-    if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
-    return String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id));
-  }).forEach((it, i) => {
+  [...QUEUE].sort(compareQueueOrder).forEach((it, i) => {
     lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
     lines.push(`- Team: ${teamName(it.team)} · Map: ${mapName(it.map)} · Side: ${it.side} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
     lines.push(`- Round id: ${it.id}`);
@@ -1730,10 +1734,7 @@ function renderQueueView() {
   }
   empty.hidden = true;
   const badge = { utility: "Utility map", weapon: "Weapon engagements", self: "Self scout", scout: "Scout brief", defense: "Defense review" };
-  const sorted = [...QUEUE].sort((a, b) => {
-    if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
-    return String(b.date + b.id).localeCompare(String(a.date + a.id));
-  });
+  const sorted = [...QUEUE].sort(compareQueueOrder);
   const groups = new Map();
   for (const it of sorted) {
     const key = `${teamName(it.team || "—")} · ${mapName(it.map || "—")} · ${sideLabel(it.side || "attack")}`;
@@ -1747,14 +1748,18 @@ function renderQueueView() {
   }
   for (const items of groups.values()) {
     items.sort((a, b) => {
-      if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
+      const ta = queueItemTier(a), tb = queueItemTier(b);
+      if (ta !== tb) return ta - tb;
+      if (ta === 0) return compareQueueOrder(a, b);
       return (b.reasons?.length || 0) - (a.reasons?.length || 0) || String(b.date + b.id).localeCompare(String(a.date + a.id));
     });
   }
   const groupEntries = [...groups.entries()].sort((a, b) => {
+    const ap = Math.min(...a[1].map(queueItemTier));
+    const bp = Math.min(...b[1].map(queueItemTier));
     const ar = Math.max(...a[1].map((x) => x.reasons?.length || 0));
     const br = Math.max(...b[1].map((x) => x.reasons?.length || 0));
-    return br - ar || b[1].length - a[1].length || a[0].localeCompare(b[0]);
+    return ap - bp || br - ar || b[1].length - a[1].length || a[0].localeCompare(b[0]);
   });
   list.innerHTML = groupEntries.map(([key, items]) => {
     const seriesCount = new Set(items.map((x) => x.seriesId || x.series).filter(Boolean)).size;
@@ -2036,3 +2041,5 @@ init().catch((err) => {
   console.error(err);
   document.body.innerHTML = '<p style="padding:2rem;color:#f5f7f6">Could not load scout data. Run the local server from the repo root.</p>';
 });
+
+export { compareQueueOrder };
