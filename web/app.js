@@ -68,7 +68,7 @@ function b64urlDecode(text) {
   return new TextDecoder().decode(bytes);
 }
 function queueShareUrl() {
-  const compact = QUEUE.map((x) => [x.id, x.kind, x.date || "", x.series || "", x.game || "", x.round, x.side || "", x.won === true ? 1 : x.won === false ? 0 : 2, x.team || "", x.map || "", x.title || "", x.reasons || [], x.filters || []]);
+  const compact = QUEUE.map((x) => [x.id, x.kind, x.date || "", x.series || "", x.game || "", x.round, x.side || "", x.won === true ? 1 : x.won === false ? 0 : 2, x.team || "", x.map || "", x.title || "", x.reasons || [], x.filters || [], x.seriesId || "", x.gameId || ""]);
   const url = new URL(location.href);
   url.hash = `view=review&queue=${b64urlEncode(JSON.stringify(compact))}`;
   return url.toString();
@@ -82,7 +82,7 @@ function hydrateQueueFromHash(h) {
     const incoming = parsed.map((row) => Array.isArray(row) ? {
       id: row[0], kind: row[1], date: row[2], series: row[3], game: row[4], round: row[5], side: row[6],
       won: row[7] === 1 ? true : row[7] === 0 ? false : null, team: row[8], map: row[9], title: row[10],
-      reasons: row[11] || [], filters: row[12] || [], added: new Date().toISOString(),
+      reasons: row[11] || [], filters: row[12] || [], seriesId: row[13] || "", gameId: row[14] || "", added: new Date().toISOString(),
     } : row);
     let added = 0;
     for (const it of incoming) {
@@ -598,7 +598,7 @@ function coachPlan(t, side) {
       action: "Add one fast split from the less-used attack lane so the defence cannot settle into its default before your first contact.",
     }, a.plants, a.rounds, ca.plants, ca.rounds));
     if (!rows.length) rows.push({
-      tag: "NO 5+ PT SPLIT GAP",
+      tag: "CLOUD9 SPLIT CHECK",
       gap: `Cloud9 split comparison on attack: no gap over 5 points (${a.rounds} vs ${ca.rounds} rounds)`,
       action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
@@ -630,7 +630,7 @@ function coachPlan(t, side) {
       action: "Review the first-blood timing chart before changing agents. Practice the first two rotations so the team can trade without giving up the site.",
     }, d.firstBloods, d.rounds, cd.firstBloods, cd.rounds));
     if (!rows.length) rows.push({
-      tag: "NO 5+ PT SPLIT GAP",
+      tag: "CLOUD9 SPLIT CHECK",
       gap: `Cloud9 split comparison on defense: no gap over 5 points (${d.rounds} vs ${cd.rounds} rounds)`,
       action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
@@ -1073,6 +1073,7 @@ function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + 
 
 function renderBrief(t, side) {
   const a = t.attack, d = t.defense, fb = t.firstBlood;
+  const sfb = sideFirstBlood(t, side);
   const util = Object.entries(t.util?.[side] || {}).slice(0, 3).map(([k, v]) => `${titleCase(k)} ${v}`).join(", ") || "n/a";
   const pk = peakFor(t, side);
   const lines = [
@@ -1081,7 +1082,7 @@ function renderBrief(t, side) {
     ``,
     `Attack: ${pct(a.winRate)} round win rate · plant ${pct(a.plantRate)} · plant at ${num(a.avgPlantTime)}s · post-plant ${pct(a.postPlantRate)}.`,
     `Defense: ${pct(d.winRate)} round win rate · opp plant ${pct(d.oppPlantRate)} · retake ${pct(d.retakeRate)}.`,
-    `First blood: ${pct(fb.gotRate)} of rounds · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after lost.`,
+    `First blood (${side}): ${pct(sfb.rate)} of rounds (${sfb.got} of ${sfb.rounds}) · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after lost.`,
     `Peak ${side === "attack" ? "plant" : "death"} cluster: ${pk ? pk.dir + " (" + boxScore(pk.share) + " of marks)" : "n/a"}.`,
     `Top ${side} utility: ${util}.`,
     ...coachPlan(t, side).items.slice(0, 2).map((item) => `Next practice — ${item.tag}: ${item.gap}. ${item.action}`),
@@ -1379,7 +1380,9 @@ function drawUtilityMap(filtered, grid) {
     tag.style.transform = top.ix < 5 ? "translate(0,-125%)" : top.ix > gridN - 6 ? "translate(-100%,-125%)" : "translate(-50%,-125%)";
     tag.style.color = color;
     tag.style.borderColor = hexA(color, 0.75);
-    tag.textContent = `TOP BIN · ${pct(top.v / total)} OF CASTS`;
+    tag.textContent = U.cell && grid[U.cell]
+      ? `${grid[U.cell]} CASTS · ${filtered.rounds.length} ROUND${filtered.rounds.length === 1 ? "" : "S"}`
+      : `TOP BIN · ${pct(top.v / total)} OF CASTS`;
   }
 }
 function roundCardHtml(meta, detail, addAttr, addId, extraClass = "") {
@@ -1460,8 +1463,11 @@ function renderUtility() {
     <p><b>${filtered.casts}</b> casts across <b>${rounds.length}</b> rounds; <b>${eligible}</b> eligible ${esc(ag)} ${esc(sideLabel(U.side))} rounds in this slice; <b>${seriesCount}</b> series present${U.cell ? " after the cell filter" : ""}.</p>
     <p>Cast origin is where the caster stood at activation, not where the object landed. Casting more often is not evidence that an ability worked.</p>`;
   // map & foot
+  const footBin = U.cell && filtered.grid[U.cell]
+    ? `Selected bin: <b>${filtered.grid[U.cell]} casts in ${rounds.length} round${rounds.length === 1 ? "" : "s"}</b>.`
+    : `Top bin: <b>${entriesTopText(filtered.grid, filtered.casts)}</b>.`;
   $("#u-map-foot").innerHTML = filtered.casts
-    ? `<b>${filtered.casts}</b> casts in <b>${rounds.length}</b> rounds plotted as cast origins (36×36 bins, dots jittered inside their bin). Top bin: <b>${entriesTopText(filtered.grid, filtered.casts)}</b>. Click a bin to narrow the rounds.`
+    ? `<b>${filtered.casts}</b> casts in <b>${rounds.length}</b> rounds plotted as cast origins (36×36 bins, dots jittered inside their bin). ${footBin} Click a bin to narrow the rounds.`
     : `No casts match these filters. Try another ability, agent or time bucket.`;
   drawUtilityMap(filtered, filtered.grid);
   // round cards
