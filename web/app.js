@@ -448,11 +448,24 @@ function renderFinding() {
       <div class="fbar"><i style="width:${Math.round(v.rate * 100)}%"></i></div>
     </button>`;
   }).join("");
+  const rs = FINDING.roundState;
+  const st = rs && rs.strata;
+  const std = rs && rs.standardized;
+  const stateBlock = st && std ? `<div class="finding-state">
+      <div class="fs-title">Round state at plant · B vs A+C</div>
+      <div class="fs-grid">
+        <div><b>Man advantage</b><span>B ${st.adv.B.converted}/${st.adv.B.planted} · A+C ${st.adv.AC.converted}/${st.adv.AC.planted}</span></div>
+        <div><b>Even players</b><span>B ${st.even.B.converted}/${st.even.B.planted} · A+C ${st.even.AC.converted}/${st.even.AC.planted}</span></div>
+        <div><b>Behind</b><span>B ${st.behind.B.converted}/${st.behind.B.planted} · A+C ${st.behind.AC.converted}/${st.behind.AC.planted}</span></div>
+      </div>
+      <p>B plants reached a man advantage less often (${st.adv.B.planted} of ${h.planted} vs ${st.adv.AC.planted} of ${comp.planted}). Standardising to the pooled alive-at-plant mix gives <b>B ${pct(std.B.rate, 1)} vs A+C ${pct(std.AC.rate, 1)}</b> (${std.differencePp > 0 ? "+" : ""}${std.differencePp.toFixed(1)} pts): round state explains part of the ${Math.abs(h.differencePp).toFixed(1)}-point raw gap, not all of it.</p>
+    </div>` : "";
   el.innerHTML = `
     <div class="finding-kicker"><span class="pulse"></span>Tactical finding · Cloud9 on Lotus</div>
-    <h2>Lotus B-site post-plants are the leak: ${h.converted} of ${h.planted} converted.</h2>
+    <h2>Lotus B-site post-plants convert ${h.converted} of ${h.planted}: a ${Math.abs(h.differencePp).toFixed(0)}-point gap.</h2>
     <p class="finding-deck">Cloud9 converted <button type="button" class="count-btn" data-open-site="B">${h.converted} of ${h.planted} B-site plants (${pct(h.rate, 1)})</button>, Wilson 95% CI ${pct(h.wilson[0], 1)}–${pct(h.wilson[1], 1)}, across ${h.series} series. On A and C combined it converted <button type="button" class="count-btn alt" data-open-site="other">${comp.converted} of ${comp.planted} (${pct(comp.rate, 1)})</button> — <b>${Math.abs(h.differencePp).toFixed(1)} points lower on B</b>. Opponents planted B ${oppB.planted} times in Cloud9's Lotus series and converted ${oppB.converted} (${pct(oppB.rate, 1)}).</p>
     <div class="finding-sites">${cards}</div>
+    ${stateBlock}
     <div class="finding-practice">
       <div>
         <div class="pt">Practice next</div>
@@ -460,7 +473,7 @@ function renderFinding() {
       </div>
       <div class="confidence">
         <div class="pt">Confidence · exploratory</div>
-        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; economy, alive players and utility are not controlled. This is a review target, not a proven cause.</p>
+        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; economy and utility are not controlled, and alive players are only stratified, not adjusted for economy. This is a review target, not a proven cause.</p>
       </div>
     </div>
     <div class="finding-links">
@@ -471,7 +484,7 @@ function renderFinding() {
     </div>
     <details>
       <summary>Method &amp; limits</summary>
-      <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Not controlled:</b> economy, players alive at plant, utility and post-plant positions. Full radar check, backtest and limits: docs/validation.md.</p>
+      <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Round state:</b> players alive at plant come from kill events before the plant; the table above stratifies rounds by man advantage, even and behind, and standardises to the pooled mix. <b>Not controlled:</b> economy, utility, post-plant positions and map side interactions. Full radar check, round-state table, backtest and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-site]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openSite, "all")));
   const share = $("#finding-share");
@@ -533,10 +546,11 @@ function renderModal() {
     renderModal();
   }));
   $("#rounds-list").innerHTML = rows.length ? rows.map((r) => {
-    const seriesLine = `${r.series} · Game ${r.game} · Round ${r.round}`;
+    const stateShort = r.alivePlant != null ? ` · ${r.alivePlant}v${r.aliveDef}${r.firstBlood === true ? " FB plant" : r.firstBlood === false ? " FB def" : ""}` : "";
+    const seriesLine = `${r.series} · Game ${r.game} · Round ${r.round}${stateShort}`;
     return `<div class="rrow ${MODAL.view === "opp" ? "opp" : ""}">
       <div class="rd">${esc(r.date)}</div>
-      <div class="rm"><b>${esc(r.series)}</b><span title="${esc(seriesLine)} · round id ${esc(r.id)}">Game ${r.game} · Round ${r.round} · ${esc(r.id)}</span></div>
+      <div class="rm"><b>${esc(r.series)}</b><span title="${esc(seriesLine)} · round id ${esc(r.id)}">Game ${r.game} · Round ${r.round}${esc(stateShort)} · ${esc(r.id)}</span></div>
       <div class="res ${r.won ? "won" : "lost"}">${r.won ? "WON" : "LOST"}</div>
     </div>`;
   }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;

@@ -22,7 +22,23 @@ This page records what Sightline checks, what it does not claim, and how to repr
 
 Cloud9's B-site post-plant conversion is 25.4 percentage points lower than its A + C rate. Opponents converted 54.5% on B in Cloud9's Lotus series, so B is not simply an unwinnable site; the gap is specific to Cloud9's post-plant rounds and worth reviewing.
 
-The finding is explorable in the app. The landing page shows the summary; the counts, the site cards and the "View all 24 B-site rounds" button open the contributing rounds, with filters for lost and won rounds and for opponent rounds. Each row carries the series, game, round and GRID round ID. `#finding=lotus-b` opens the same B-site view directly.
+The finding is explorable in the app. The landing page shows the summary; the counts, the site cards and the "View all 24 B-site rounds" button open the contributing rounds, with filters for lost and won rounds and for opponent rounds. Each row carries the series, game, round, GRID round ID, and the round state at the plant: players alive for the planting team versus the defenders, plus who took the first kill before the plant. `#finding=lotus-b` opens the same B-site view directly.
+
+### Round-state check
+
+The raw gap mixes entry and post-plant play: a plant made with fewer players alive is harder to convert. To separate the two, `pipeline/site_conversion.py` counts `player-killed-player` events before the plant for each side (`alive = 5 - deaths`), snapshots them at the plant, and records which side took the first kill before the plant. Events after the round was won are ignored. Rounds are then split by the player count at the plant.
+
+| State at plant | B site | A + C |
+|---|---:|---:|
+| Cloud9 man advantage | 4/5 (80.0%) | 40/44 (90.9%) |
+| Even players alive | 4/14 (28.6%) | 15/23 (65.2%) |
+| Cloud9 behind | 2/5 (40.0%) | 6/24 (25.0%) |
+| Raw total | 10/24 (41.7%) | 61/91 (67.0%) |
+| Standardised to pooled mix | 53.4% | 66.0% |
+
+B plants reached the plant with a man advantage less often: 5 of 24 (20.8%) versus 44 of 91 (48.4%) on A + C. Direct standardisation to the pooled alive-at-plant distribution (weights 49/115 man advantage, 37/115 even, 29/115 behind) gives **B 53.4% versus A + C 66.0%, a gap of −12.7 points**. The raw gap was −25.4 points, so round state at the plant is consistent with roughly half of the difference; the rest persists, concentrated in the even-player cell (B 4/14 versus A + C 15/23).
+
+This is a stratification, not a causal adjustment. The B cells are 5, 14 and 5 rounds; Wilson intervals are wide; economy, utility, positions, opponent quality and round-clock context are not controlled. The finding is therefore framed as a review target: "B converts 10 of 24, 25 points below A + C; about half survives alive-player standardisation" — not as proof that B is the cause of the losses.
 
 ### Wilson interval
 
@@ -89,7 +105,7 @@ Attack plant rate was the one target where the team-map prior beat the league ba
 
 1. **Only Cloud9 matches.** Every rate describes Cloud9 and the opponents Cloud9 happened to face in these 19 series. It is not a league-average baseline and says nothing about teams absent from the sample.
 2. **One stage, one patch window.** 2025 VCT Americas. Meta, map pool and team form move; the numbers are historical, not live.
-3. **Exploratory, not causal.** We looked across maps and sites before settling on Lotus B. The 24 B-site plants are a small slice, and the Wilson interval spans roughly 24% to 61%. A run of lost post-plants can come from economy, player count at the plant, utility, chase positions or opponent quality; those are not controlled.
+3. **Exploratory, not causal.** We looked across maps and sites before settling on Lotus B. The 24 B-site plants are a small slice, and the Wilson interval spans roughly 24% to 61%. Players alive at the plant are recorded and stratified above, which narrows the gap from −25.4 to −12.7 points; economy, utility, chase positions, round-clock context and opponent quality are not controlled.
 4. **Correlated rounds.** Rounds within a series are not independent draws. Intervals and counts are descriptive; a formal claim would need a cluster-aware model with more series.
 5. **Round-ending edge cases.** Three rounds have no winner recorded; plants with missing or out-of-frame coordinates are dropped rather than guessed.
 6. **What is deliberately not claimed.** No causal explanation of why B fails, no prediction for future matches, no claim that the opponent rate is a control group, and no claim that the 25.4-point gap would repeat on a new patch.
@@ -108,7 +124,7 @@ STL_DATA_DIR=../grid-data python pipeline/build_scout.py
 
 ## Files
 
-- `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows.
+- `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows, and `roundState` (alive-at-plant strata, standardised rates, first-kill counts).
 - `web/data/backtest.json` — holdout targets, MAE, baseline comparisons and example predictions.
 - `docs/screenshots/radar-validation.png` — 10-map radar overlay.
 - `pipeline/site_conversion.py` — site assignment, Wilson intervals, thresholds and JSON writer.

@@ -10,13 +10,13 @@ Demo video (90 seconds, the Lotus B-site finding): https://youtu.be/kZsPbIfhIMM
 
 ## The finding
 
-The landing page opens on a concrete, auditable post-plant leak rather than a generic dashboard:
+The landing page opens on a concrete, auditable post-plant gap rather than a generic dashboard:
 
-> **Lotus B-site post-plants are the leak: 10 of 24 converted.** Cloud9 converted **10 of 24 B-site plants (41.7%**, Wilson 95% CI 24.5–61.2%) across 13 series. On A and C combined it converted **61 of 91 (67.0%)** — **25.4 points lower on B**. Opponents converted 12 of 22 B-site plants (54.5%) in Cloud9's Lotus series.
+> **Lotus B-site post-plants convert 10 of 24: a 25-point gap.** Cloud9 converted **10 of 24 B-site plants (41.7%**, Wilson 95% CI 24.5–61.2%) across 13 series. On A and C combined it converted **61 of 91 (67.0%)** — **25.4 points lower on B**. Opponents converted 12 of 22 B-site plants (54.5%) in Cloud9's Lotus series.
 
 ![Sightline landing page with the Lotus B-site finding](docs/screenshots/finding.png)
 
-The finding card, every count and every site card open the contributing rounds, with series, game, round and GRID round ID. It is explicitly exploratory: the sample is 24 plants, rounds inside a series are correlated, and economy, alive players and utility are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
+The finding card, every count and every site card open the contributing rounds, with series, game, round, GRID round ID and the players alive at the plant. The round-state check matters: B plants reached a man advantage less often (5 of 24 versus 44 of 91), and standardising to the pooled alive-at-plant mix narrows the gap from −25.4 to **−12.7 points** (B 53.4% versus A + C 66.0%). The rest persists in the even-player cell (B 4/14 versus A + C 15/23), but the cells are small. It is explicitly exploratory: rounds inside a series are correlated, and economy, utility, positions and opponent quality are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
 
 ![Plant coordinates overlaid on Riot map radars across all 10 maps](docs/screenshots/radar-validation.png)
 

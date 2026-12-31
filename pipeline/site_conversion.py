@@ -128,7 +128,22 @@ def read_rounds(maps, series_rows):
                             "winner_id": None,
                             "plant": None,
                             "round_start": now.isoformat() if now else None,
+                            "deaths": {tm["id"]: 0 for tm in st.get("teams", [])},
+                            "first_blood_team": None,
                         }
+                    elif et == "player-killed-player":
+                        rt = state["round"]
+                        if not rt:
+                            continue
+                        tt = (ev.get("target") or {}).get("state") or {}
+                        vteam = tt.get("teamId")
+                        vteam = str(vteam) if vteam is not None else None
+                        ateam = ((a.get("state") or {}).get("teamId"))
+                        ateam = str(ateam) if ateam is not None else None
+                        if vteam in rt["deaths"]:
+                            rt["deaths"][vteam] += 1
+                        if rt["first_blood_team"] is None and ateam:
+                            rt["first_blood_team"] = ateam
                     elif et == "player-completed-plantBomb":
                         rt = state["round"]
                         if not rt:
@@ -143,6 +158,8 @@ def read_rounds(maps, series_rows):
                             "team_id": pteam,
                             "team": rt["teams"].get(pteam),
                             "n": world_to_norm(maps, rt["map"], pos.get("x"), pos.get("y")),
+                            "alive": {tid: max(0, 5 - rt["deaths"].get(tid, 0)) for tid in rt["teams"]},
+                            "first_blood_team": rt["first_blood_team"],
                         }
                     elif et == "team-won-round":
                         rt = state["round"]
@@ -212,6 +229,10 @@ def site_record(rows):
                 "site": r["site"],
                 "won": r["won"],
                 "plant": [round(r["plant"]["n"][0], 3), round(r["plant"]["n"][1], 3)],
+                "alivePlant": r.get("alive_plant"),
+                "aliveDef": r.get("alive_def"),
+                "adv": r.get("adv"),
+                "firstBlood": r.get("first_blood"),
             }
             for r in sorted(rows, key=lambda x: (x["date"], x["sid"], x["game_no"], x["round_no"]))
         ],
@@ -237,12 +258,21 @@ def main():
         p = r["plant"]
         s = site_of("lotus", p["n"])
         opponent = next((name for tid, name in r["teams"].items() if tid != p["team_id"]), None)
+        opp_id = next((tid for tid in r["teams"] if tid != p["team_id"]), None)
+        alive = p.get("alive") or {}
+        alive_c9 = alive.get(p["team_id"])
+        alive_opp = alive.get(opp_id)
+        fb_team = p.get("first_blood_team")
         lotus_all.append({
             **r,
             "site": s,
             "won": r["winner_id"] == p["team_id"],
             "opponent": opponent,
             "is_target": p["team"] == TARGET_TEAM,
+            "alive_plant": alive_c9,
+            "alive_def": alive_opp,
+            "adv": (alive_c9 - alive_opp) if alive_c9 is not None and alive_opp is not None else None,
+            "first_blood": None if fb_team is None else (fb_team == p["team_id"]),
         })
 
     c9 = [r for r in lotus_all if r["is_target"]]
@@ -281,6 +311,43 @@ def main():
         "passesThreshold": c9_sites["B"]["planted"] >= MIN_ROUNDS and c9_sites["B"]["series"] >= MIN_SERIES,
     }
 
+    def stratum(rows, key):
+        if key == "adv":
+            rs = [r for r in rows if r.get("adv") is not None and r["adv"] > 0]
+        elif key == "even":
+            rs = [r for r in rows if r.get("adv") is not None and r["adv"] == 0]
+        else:
+            rs = [r for r in rows if r.get("adv") is not None and r["adv"] < 0]
+        n = len(rs)
+        w = sum(1 for r in rs if r["won"])
+        return {"planted": n, "converted": w, "rate": round(w / n, 4) if n else 0.0, "wilson": wilson(w, n)}
+
+    strata = {}
+    for key, label in (("adv", "Cloud9 man advantage at plant"), ("even", "Even players alive at plant"), ("behind", "Cloud9 behind at plant")):
+        strata[key] = {
+            "label": label,
+            "B": stratum(c9_sites["B"]["planted"] and [r for r in c9 if r["site"] == "B"] or [], key),
+            "AC": stratum(other_sites, key),
+        }
+    weights = {k: (strata[k]["B"]["planted"] + strata[k]["AC"]["planted"]) / len(c9) for k in strata}
+    std_b = sum(weights[k] * strata[k]["B"]["rate"] for k in strata)
+    std_ac = sum(weights[k] * strata[k]["AC"]["rate"] for k in strata)
+    round_state = {
+        "definition": "Deaths counted from player-killed-player events before the plant; alive = 5 minus deaths for each side. firstBlood is Cloud9's first kill before the plant; null means no kill before the plant. Kills after the round was won are ignored.",
+        "strata": strata,
+        "weights": {k: round(weights[k], 4) for k in weights},
+        "standardized": {
+            "B": {"rate": round(std_b, 4), "planted": len(c9), "converted": round(std_b * len(c9))},
+            "AC": {"rate": round(std_ac, 4), "planted": len(other_sites), "converted": round(std_ac * len(other_sites))},
+            "differencePp": round((std_b - std_ac) * 100, 1),
+            "method": "Direct standardisation of B and A+C rates to the pooled alive-at-plant distribution (man advantage / even / behind) across Cloud9's 115 Lotus attack plants. Exploratory; strata are small and rounds within a series are correlated.",
+        },
+        "firstBlood": {
+            "B": {"taken": sum(1 for r in c9 if r["site"] == "B" and r.get("first_blood") is True), "withKillBeforePlant": sum(1 for r in c9 if r["site"] == "B" and r.get("first_blood") is not None)},
+            "AC": {"taken": sum(1 for r in other_sites if r.get("first_blood") is True), "withKillBeforePlant": sum(1 for r in other_sites if r.get("first_blood") is not None)},
+        },
+    }
+
     payload = {
         "generated": "2026-12-31",
         "team": TARGET_TEAM,
@@ -289,12 +356,13 @@ def main():
             "Attacking rounds with a completed plant at a site. Conversion = planting team won the round. "
             "Lotus sites assigned by nearest normalised plant coordinate to the Riot minimap site centres "
             "(A right, B centre, C left). Wilson 95% intervals treat rounds as independent; rounds within a "
-            "series are correlated, so intervals are descriptive. Exploratory, not causal; economy, alive "
-            "players and utility are not controlled."
+            "series are correlated, so intervals are descriptive. Exploratory, not causal; economy and utility are not controlled. "
+            "Round-state fields count player-killed-player events before the plant; see roundState for the alive-at-plant standardisation."
         ),
         "thresholds": {"minRounds": MIN_ROUNDS, "minSeries": MIN_SERIES, "wilsonZ": Z},
         "siteCentres": {"lotus": {k: list(v) for k, v in SITE_CENTRES["lotus"].items()}},
         "headline": headline,
+        "roundState": round_state,
         "lotus": {
             "map": "Lotus",
             "team": c9_sites,
