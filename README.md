@@ -102,7 +102,12 @@ STL_DATA_DIR=../grid-data python3 pipeline/opponent_findings.py
 # 5. utility cast-origin and weapon-engagement slices
 STL_DATA_DIR=../grid-data python3 pipeline/tactics.py
 
-# 6. serve the static site
+# 6. regression checks
+python3 pipeline/test_findings.py
+python3 pipeline/test_tactics.py
+python3 pipeline/test_review_share.py   # fresh-browser share-link round trip; needs Playwright
+
+# 7. serve the static site
 python3 -m http.server 8100 --directory web
 # open http://127.0.0.1:8100
 ```
@@ -112,7 +117,7 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 ## Stack
 
 - **Data pipeline:** Python 3 (zstandard, Pillow), no framework.
-- **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D; no build step, no client-side dependencies or trackers. Six views share URL-hash state; opening a utility slice, weapon slice or brief restores the filters.
+- **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D; no build step, no client-side dependencies or trackers. Six views share URL-hash state; opening a utility slice, weapon slice or brief restores the filters. The prepared 20-round share link is checked by `pipeline/test_review_share.py` in a fresh browser and after reload: 20 unique rounds, 3 groups, 10 series, 24 reasons kept.
 - **JetBrains:** IntelliJ IDEA 2026.3.2 with JetBrains Air in IDEs and Junie Lite (free tier) was used for a real review session that found stale claims and a monitor-comparator bug in `pipeline/opponent_findings.py`, adding a two-line comparator floor gate. Evidence, prompts, transcript, screenshots and before/after data are in [`AI_SHOWCASE.md`](AI_SHOWCASE.md); earlier inspection notes are in `docs/jetbrains-workflow.md`.
 
 ## Repository layout
@@ -124,6 +129,7 @@ pipeline/opponent_findings.py # opponent-map scan, ranking -> web/data/findings.
 pipeline/backtest.py          # chronological holdout check -> web/data/backtest.json
 pipeline/tactics.py           # utility cast origins, weapon engagements -> web/data/tactics.json
 pipeline/test_findings.py     # regression checks for findings JSON, docs and comparator floors
+pipeline/test_review_share.py # fresh-browser round trip for the prepared share link
 web/index.html                # six-view scout workspace
 web/styles.css                # dark tactical theme
 web/app.js                    # state, routing, heatmaps, utility/weapon/review views
