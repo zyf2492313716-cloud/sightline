@@ -156,7 +156,7 @@ def grade_evidence(obs, base, sample_rows, spec, gap):
         f"{obs['series']} series",
         f"{obs['rounds']} denominator rounds",
         f"leave-one-series-out {'keeps the sign' if sign_stable else 'changes sign'} ({loo_range[0]:+.1f} to {loo_range[1]:+.1f} pts)" if loo_range else "leave-one-series-out unavailable",
-        f"Wilson 95% CI {'clears' if clears else 'overlaps'} the {base['rate']*100:.1f}% pooled baseline",
+        f"Wilson 95% CI for the observed rate {'clears' if clears else 'overlaps'} the {base['rate']*100:.1f}% pooled baseline (proportion interval, not an interval for the gap)",
     ]
     if obs["series"] >= 3 and obs["rounds"] >= 30 and sign_stable and clears:
         grade, label = "B", "Moderate descriptive evidence"
@@ -224,6 +224,58 @@ def main():
         # Keep track of low-sample notable cases for the inconclusive row.
     comparisons.sort(key=lambda x: x["score"], reverse=True)
 
+    # Coverage and missingness: every opponent-map sample stays visible even
+    # when none of its five metric comparisons clears the sample rules.
+    from collections import Counter
+    excluded_reasons = Counter()
+    coverage_rows = []
+    by_opponent = defaultdict(lambda: {"maps": set(), "attackRounds": 0, "defenseRounds": 0,
+                                       "comparisons": 0, "eligible": 0, "series": set()})
+    for (team, map_slug), rows_ in sorted(samples.items()):
+        attack_n = sum(1 for r in rows_ if r["side"] == "attack")
+        defense_n = sum(1 for r in rows_ if r["side"] == "defense")
+        series_ids = sorted({r["seriesId"] for r in rows_})
+        eligible = sum(1 for c in comparisons if c["team"] == team and c["map"] == map_slug)
+        for spec in specs:
+            obs = summarize(rows_, spec)
+            min_n = MIN_PLANTS if spec["key"] == "defense_retake_rate" else MIN_ROUNDS
+            if obs["rounds"] < min_n:
+                excluded_reasons[f"fewer than {min_n} {'opponent plants' if spec['key'] == 'defense_retake_rate' else 'rounds'}"] += 1
+            if obs["series"] < MIN_SERIES:
+                excluded_reasons[f"fewer than {MIN_SERIES} series"] += 1
+        coverage_rows.append({
+            "team": display_team(team), "map": map_slug, "series": len(series_ids),
+            "attackRounds": attack_n, "defenseRounds": defense_n, "rounds": attack_n + defense_n,
+            "comparisons": len(specs), "eligible": eligible,
+        })
+        agg = by_opponent[display_team(team)]
+        agg["maps"].add(map_slug)
+        agg["attackRounds"] += attack_n
+        agg["defenseRounds"] += defense_n
+        agg["comparisons"] += len(specs)
+        agg["eligible"] += eligible
+        agg["series"].update(series_ids)
+    coverage = {
+        "series": len(series_rows),
+        "opponentMapSamples": len(samples),
+        "rawRounds": len(raw),
+        "rounds": len({r["id"] for r in opp_rows}),
+        "droppedRounds": len(raw) - len({r["id"] for r in opp_rows}),
+        "attackRounds": sum(1 for r in opp_rows if r["side"] == "attack"),
+        "defenseRounds": sum(1 for r in opp_rows if r["side"] == "defense"),
+        "comparisons": scanned,
+        "eligibleComparisons": len(comparisons),
+        "eligibleSamples": sum(1 for row in coverage_rows if row["eligible"] > 0),
+        "excludedReasons": dict(sorted(excluded_reasons.items())),
+        "samples": coverage_rows,
+        "byOpponent": [
+            {"team": name, "maps": len(v["maps"]), "series": len(v["series"]),
+             "attackRounds": v["attackRounds"], "defenseRounds": v["defenseRounds"],
+             "comparisons": v["comparisons"], "eligible": v["eligible"]}
+            for name, v in sorted(by_opponent.items(), key=lambda kv: (-kv[1]["eligible"], kv[0]))
+        ],
+    }
+
     # Materialise round lists for the top candidates plus one low-sample near-miss.
     def rows_for(c, subset=None):
         spec = next(s for s in specs if s["key"] == c["metric"])
@@ -269,7 +321,8 @@ def main():
             )
             featured["limitation"] = (
                 f"{featured['observed']['rounds']} opponent plants across {featured['observed']['series']} series; "
-                f"Wilson 95% CI {featured['observed']['wilson'][0]*100:.1f}-{featured['observed']['wilson'][1]*100:.1f}%. "
+                f"Wilson 95% CI for the observed rate {featured['observed']['wilson'][0]*100:.1f}-{featured['observed']['wilson'][1]*100:.1f}% "
+                f"(proportion interval, not an interval for the gap). "
                 f"Descriptive, not causal: it does not separate Sentinel utility usage, positioning and Cloud9's own post-plant choices. "
                 f"Falsify by charting the {featured['observed']['rounds']} rounds: if their retake wins cluster in one map side or one "
                 f"economy bucket, treat it as context-specific rather than a durable tendency."
@@ -288,7 +341,8 @@ def main():
             )
             featured["limitation"] = (
                 f"{featured['observed']['rounds']} attack rounds across {featured['observed']['series']} series; "
-                f"Wilson 95% CI {featured['observed']['wilson'][0]*100:.1f}-{featured['observed']['wilson'][1]*100:.1f}%. "
+                f"Wilson 95% CI for the observed rate {featured['observed']['wilson'][0]*100:.1f}-{featured['observed']['wilson'][1]*100:.1f}% "
+                f"(proportion interval, not an interval for the gap). "
                 f"Descriptive, not causal: economy and opponent quality are not controlled. Falsify by checking whether the "
                 f"{featured['observed']['rounds']-featured['observed']['converted']} no-plant rounds are eco or unusual compositions, "
                 f"and whether the plant rate survives splitting the sample by series and economy."
@@ -378,11 +432,12 @@ def main():
         "thresholds": {"minRounds": MIN_ROUNDS, "minPlants": MIN_PLANTS, "minSeries": MIN_SERIES},
         "evidenceScale": {
             "A": "Reserved for pre-registered or held-out validation with independent coding; not awarded by this scan.",
-            "B": "Moderate descriptive evidence: at least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, and Wilson 95% CI excludes the pooled baseline rate.",
+            "B": "Moderate descriptive evidence: at least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, and the Wilson 95% interval for the observed rate (a proportion interval) excludes the pooled baseline rate.",
             "C": "Limited descriptive evidence: passes the minimum sample rules but misses at least one Grade B check.",
             "D": "Inconclusive: below the minimum sample threshold; monitor only, do not act.",
         },
         "scanned": {"samples": len(samples), "comparisons": scanned, "eligible": len(comparisons)},
+        "coverage": coverage,
         "featured": featured,
         "top": top,
         "inconclusive": low_note,

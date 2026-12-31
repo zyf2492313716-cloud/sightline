@@ -8,6 +8,16 @@
     "baselineMaePts": 14.8,
     "improvementPct": 28.5,
     "beatsBaseline": "29/37",
+    "pairedClusterBootstrap": {
+      "unit": "series",
+      "clusters": 17,
+      "resamples": 10000,
+      "seed": 20261231,
+      "maeDiffPts": -4.2,
+      "ciLowPts": -5.8,
+      "ciHighPts": -2.8,
+      "probModelBetter": 1.0
+    },
     "examples": [
       {
         "date": "2025-08-25",
@@ -71,6 +81,16 @@
     "baselineMaePts": 17.1,
     "improvementPct": 0.4,
     "beatsBaseline": "19/37",
+    "pairedClusterBootstrap": {
+      "unit": "series",
+      "clusters": 17,
+      "resamples": 10000,
+      "seed": 20261231,
+      "maeDiffPts": -0.1,
+      "ciLowPts": -1.4,
+      "ciHighPts": 1.7,
+      "probModelBetter": 0.538
+    },
     "examples": [
       {
         "date": "2025-08-25",
@@ -134,6 +154,16 @@
     "baselineMaePts": 20.2,
     "improvementPct": -9.9,
     "beatsBaseline": "9/42",
+    "pairedClusterBootstrap": {
+      "unit": "series",
+      "clusters": 17,
+      "resamples": 10000,
+      "seed": 20261231,
+      "maeDiffPts": 2.0,
+      "ciLowPts": 0.9,
+      "ciHighPts": 3.1,
+      "probModelBetter": 0.0
+    },
     "examples": [
       {
         "date": "2025-08-25",

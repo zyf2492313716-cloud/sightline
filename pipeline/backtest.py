@@ -16,6 +16,7 @@ import csv
 import json
 import os
 import pathlib
+import random
 import statistics
 from datetime import datetime
 
@@ -29,6 +30,8 @@ TARGET_TEAM = "Cloud9"
 SHRINK_K = 20          # attack rounds of prior weight toward league rate
 LEAGUE_PRIOR_N = 50    # Beta(25, 25) prior on the league rate
 MIN_PRIOR_ROUNDS = 8   # first eligible prediction
+BOOTSTRAP_N = 10000
+BOOTSTRAP_SEED = 20261231
 
 
 def parse_ts(s):
@@ -94,6 +97,41 @@ def read_series(row):
     return out
 
 
+def paired_cluster_bootstrap(preds):
+    """Paired error difference (model minus baseline) resampled by series.
+
+    Negative means the model has lower absolute error than the baseline. Rows
+    in the same series are correlated, so the series, not the row, is the
+    resampling unit.
+    """
+    clusters = collections.defaultdict(list)
+    for p in preds:
+        clusters[p["series"]].append(abs(p["actual"] - p["model"]) - abs(p["actual"] - p["baseline"]))
+    series = list(clusters.values())
+    observed = statistics.mean(x for group in series for x in group)
+    rng = random.Random(BOOTSTRAP_SEED)
+    means = []
+    better = 0
+    for _ in range(BOOTSTRAP_N):
+        picked = [series[rng.randrange(len(series))] for _ in series]
+        m = statistics.mean(x for group in picked for x in group)
+        means.append(m)
+        better += m < 0
+    means.sort()
+    lo = means[int(0.025 * (BOOTSTRAP_N - 1))]
+    hi = means[int(0.975 * (BOOTSTRAP_N - 1))]
+    return {
+        "unit": "series",
+        "clusters": len(series),
+        "resamples": BOOTSTRAP_N,
+        "seed": BOOTSTRAP_SEED,
+        "maeDiffPts": round(observed * 100, 1),
+        "ciLowPts": round(lo * 100, 1),
+        "ciHighPts": round(hi * 100, 1),
+        "probModelBetter": round(better / BOOTSTRAP_N, 3),
+    }
+
+
 def evaluate(rows, num, den):
     hist = collections.defaultdict(lambda: {"n": 0, "x": 0})
     league = collections.defaultdict(lambda: {"n": 0, "x": 0})
@@ -108,8 +146,8 @@ def evaluate(rows, num, den):
         base = (l["x"] + LEAGUE_PRIOR_N * 0.5) / (l["n"] + LEAGUE_PRIOR_N) if l["n"] else 0.5
         if h["n"] >= MIN_PRIOR_ROUNDS:
             pred = (h["x"] + SHRINK_K * base) / (h["n"] + SHRINK_K)
-            preds.append({"date": r["date"], "team": r["team"], "map": r["map"], "priorRounds": h["n"],
-                          "actual": r[num] / d, "baseline": base, "model": pred})
+            preds.append({"date": r["date"], "series": r["series"], "team": r["team"], "map": r["map"],
+                          "priorRounds": h["n"], "actual": r[num] / d, "baseline": base, "model": pred})
         # Update only after predicting: no future rounds leak into the prior.
         h["n"] += d
         h["x"] += r[num]
@@ -126,6 +164,7 @@ def evaluate(rows, num, den):
         "baselineMaePts": round(base_mae * 100, 1),
         "improvementPct": round((1 - model_mae / base_mae) * 100, 1),
         "beatsBaseline": f"{beats}/{len(preds)}",
+        "pairedClusterBootstrap": paired_cluster_bootstrap(preds),
         "examples": [
             {"date": p["date"][:10], "team": p["team"], "map": p["map"], "priorRounds": p["priorRounds"],
              "actualPct": round(p["actual"] * 100), "baselinePct": round(p["baseline"] * 100),

@@ -418,9 +418,12 @@ function renderBacktest() {
     return;
   }
   const plant = BACKTEST.attackPlantRate, atk = BACKTEST.attackRoundWinRate, def = BACKTEST.defenseRoundWinRate;
+  const pb = plant.pairedClusterBootstrap, ab = atk.pairedClusterBootstrap, db = def.pairedClusterBootstrap;
+  const signed = (v) => `${v > 0 ? "+" : ""}${v}`;
   const examples = (plant.examples || []).slice(-3).map((x) => `<tr><td>${esc(x.team)} · ${esc(x.map)}</td><td>${x.priorRounds}</td><td>${x.modelPct}%</td><td>${x.actualPct}%</td></tr>`).join("");
-  el.innerHTML = `<details><summary>Holdout check · ${plant.predictions} future team-map series</summary>
+  el.innerHTML = `<details><summary>Holdout check · team-map predictions</summary>
     <p>Attack plant rate was the one target where the team-map prior beat the league baseline: MAE <b>${plant.modelMaePts}</b> vs <b>${plant.baselineMaePts}</b> points, better on ${esc(plant.beatsBaseline)}. Attack win rate (${atk.improvementPct}%) and defense (${def.improvementPct}%) did not beat baseline.</p>
+    <p class="fine">Paired series-cluster bootstrap (${pb.clusters} series clusters, ${pb.resamples.toLocaleString()} resamples, model minus baseline): attack plant rate MAE difference ${signed(pb.maeDiffPts)} points, 95% CI ${signed(pb.ciLowPts)} to ${signed(pb.ciHighPts)}, model better in ${Math.round(pb.probModelBetter * 100)}% of draws; attack win rate ${signed(ab.maeDiffPts)} points, 95% CI ${signed(ab.ciLowPts)} to ${signed(ab.ciHighPts)}, ${Math.round(ab.probModelBetter * 100)}%; defense ${signed(db.maeDiffPts)} points, 95% CI ${signed(db.ciLowPts)} to ${signed(db.ciHighPts)}, ${Math.round(db.probModelBetter * 100)}%.</p>
     <p class="fine">${esc(BACKTEST.method)}</p>
     <table class="mini"><thead><tr><th>Held-out series</th><th>Prior rounds</th><th>Model</th><th>Actual</th></tr></thead><tbody>${examples}</tbody></table>
     <p class="fine">Gaps in Coach's next move are a soft prior for where to look next, not a match prediction.</p>
@@ -483,7 +486,7 @@ function renderFinding() {
       </div>
       <div class="confidence">
         <div class="pt">Confidence · exploratory</div>
-        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; the cluster bootstrap shows the standardised gap is not distinguishable from zero. Economy and utility are not controlled, and alive players are only stratified, not adjusted for economy. This is a review target, not a proven cause.</p>
+        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the Wilson intervals are descriptive proportion intervals for each rate, not intervals for the gap; the cluster bootstrap above shows the standardised gap is not distinguishable from zero. Economy and utility are not controlled, and alive players are only stratified, not adjusted for economy. This is a review target, not a proven cause.</p>
       </div>
     </div>
     <div class="finding-links">
@@ -547,7 +550,7 @@ function renderBriefing() {
   el.innerHTML = `
     <div class="finding-kicker"><span class="pulse"></span>Opponent brief · ${BRIEFING.scanned.samples} opponent-map samples scanned</div>
     <h2>${briefingTitle(f)}</h2>
-    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> across all other opponent samples for the same metric — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}.</p>
+    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> across all other opponent samples for the same metric — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}; this is a proportion interval for the observed rate, not an interval for the gap.</p>
     ${evidenceLine(f.evidence)}
     <div class="briefing-grid">
       <div>
@@ -572,7 +575,7 @@ function renderBriefing() {
     </div>
     <details>
       <summary>How this brief was selected</summary>
-      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Grade B needs at least 3 series, 30 denominator rounds, a leave-one-series-out gap that keeps its sign, and a Wilson 95% CI that excludes the pooled baseline; Grade C passes thresholds but misses a B check; Grade D is below threshold. Grade A is reserved for held-out validation and is not awarded here. Full table and limits: docs/validation.md.</p>
+      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Grade B needs at least 3 series, 30 denominator rounds, a leave-one-series-out gap that keeps its sign, and a Wilson 95% proportion interval for the observed rate that excludes the pooled baseline rate (a screening check, not an interval for the gap); Grade C passes thresholds but misses a B check; Grade D is below threshold. Grade A is reserved for held-out validation and is not awarded here. Full table and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-briefing]").forEach((btn) => btn.addEventListener("click", () => {
     const key = btn.dataset.openBriefing;
