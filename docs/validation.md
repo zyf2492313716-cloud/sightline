@@ -40,6 +40,10 @@ B plants reached the plant with a man advantage less often: 5 of 24 (20.8%) vers
 
 This is a stratification, not a causal adjustment. The B cells are 5, 14 and 5 rounds; Wilson intervals are wide; economy, utility, positions, opponent quality and round-clock context are not controlled. The finding is therefore framed as a review target: "B converts 10 of 24, 25 points below A + C; about half survives alive-player standardisation" — not as proof that B is the cause of the losses.
 
+### Tactical review queue
+
+The web finding page carries the even-player cell through to a review artifact: 4 wins and 10 losses in the 14 even-player B plants, compared with 15 of 23 on A + C. It lists the 10 lost rounds (date, opponent, game and round, players alive, first blood, plant coordinates), one testable hypothesis about the first post-plant duel and utility, five review questions, and a Markdown download. The sheet explicitly labels the hypothesis as unproven and keeps observed facts, hypothesis and unanswered questions separate. The regression test asserts 24 B rounds, 14 even-player rounds, 4 wins, 10 losses, the A + C comparison and the presence of the review controls. This is a coaching review queue, not a causal analysis.
+
 ### Series sensitivity
 
 Because rounds inside a series share a map, opponent, patch and stretch of form, `pipeline/site_conversion.py` adds two checks that resample or drop whole series rather than rounds:

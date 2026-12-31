@@ -66,7 +66,22 @@ def main():
         assert inc["baseline"]["series"] >= DATA["thresholds"]["minSeries"]
         assert all((row["team"], row["map"], row["metric"]) != (inc["team"], inc["map"], inc["metric"]) for row in top)
 
-    print("findings regression checks passed: 17 eligible, featured map-matched, monitor-only excluded")
+    site = json.loads((ROOT / "web" / "data" / "site_conversion.json").read_text())
+    b_rows = site["lotus"]["team"]["B"]["rounds"]
+    even = [r for r in b_rows if r.get("alivePlant") == r.get("aliveDef")]
+    assert len(b_rows) == 24
+    assert len(even) == 14
+    assert sum(1 for r in even if r["won"]) == 4
+    assert sum(1 for r in even if not r["won"]) == 10
+    strata = site["roundState"]["strata"]
+    assert strata["even"]["B"]["planted"] == 14 and strata["even"]["B"]["converted"] == 4
+    assert strata["even"]["AC"]["planted"] == 23 and strata["even"]["AC"]["converted"] == 15
+    app = (ROOT / "web" / "app.js").read_text()
+    assert "Review queue · even-player B plants" in app
+    assert "Download review sheet (.md)" in app
+    assert "Testable hypothesis, not a proven cause" in app
+
+    print("findings regression checks passed: 17 eligible, featured map-matched, monitor-only excluded, Lotus B review queue 10 lost even-player rounds")
 
 
 if __name__ == "__main__":

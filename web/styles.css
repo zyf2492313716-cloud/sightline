@@ -253,3 +253,25 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .briefing-others .bo-inconclusive{margin-top:8px;padding-top:8px;border-top:1px dashed #2b3a2a;font-size:11px;line-height:1.5;color:#9aab9d}
 .briefing-others .bo-inconclusive b{color:#d6e2d4}
 @media (max-width:900px){.finding-practice,.briefing-grid{grid-template-columns:1fr}.briefing-others .bo-row{grid-template-columns:1fr 70px 70px}.briefing-others .bo-row button{grid-column:1 / -1;justify-self:start}.finding-sites{grid-template-columns:1fr}.finding-state .fs-grid{grid-template-columns:1fr}.rrow{grid-template-columns:64px minmax(0,1fr) 64px}.rrow .rid{display:none}}
+
+/* tactical review queue */
+.finding-review{border:1px solid #35482f;background:#101911;border-radius:8px;padding:11px 12px;margin:0 0 12px}
+.finding-review .fr-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--lime);text-transform:uppercase;margin-bottom:8px}
+.finding-review .fr-title .unit{color:var(--muted);letter-spacing:.05em;text-transform:none}
+.finding-review .fr-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.finding-review .fr-stats div{border-top:1px solid #2a3a2b;padding-top:6px}
+.finding-review .fr-stats b{display:block;font-family:var(--mono);font-size:17px;color:#f1f7ea;line-height:1.1}
+.finding-review .fr-stats span{display:block;font-size:10.5px;color:#9fb39f;margin-top:2px}
+.finding-review .fr-hyp{font-size:12px;line-height:1.55;color:#cddbca;margin:0 0 8px}
+.finding-review .fr-hyp b{color:var(--amber)}
+.finding-review .fr-details{margin:0;border-top:1px solid #293528;padding-top:8px}
+.finding-review .fr-details summary{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:#b7c9b3;cursor:pointer}
+.finding-review .fr-list{margin-top:7px;display:flex;flex-direction:column;gap:4px}
+.finding-review .fr-row{display:grid;grid-template-columns:72px minmax(0,1fr) 92px 100px 84px;gap:8px;align-items:center;font-size:10.5px;color:#aebcb1;border-top:1px solid #1f2c20;padding-top:4px}
+.finding-review .fr-row b{color:#dfe9dc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.finding-review .fr-row .fr-date,.finding-review .fr-row .fr-coord{font-family:var(--mono);font-size:9.5px;color:#8fa390}
+.finding-review .fr-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.finding-review .fr-actions button{font-family:var(--mono);font-size:10px;border:1px solid #3b4d36;background:#131d14;color:#d7e6cd;border-radius:5px;padding:6px 9px;cursor:pointer}
+.finding-review .fr-actions button:hover{border-color:var(--lime);color:var(--lime)}
+.finding-review .fr-actions span{font-size:10px;color:#839785;line-height:1.4;flex:1;min-width:180px}
+@media (max-width:900px){.finding-review .fr-stats{grid-template-columns:1fr}.finding-review .fr-row{grid-template-columns:70px minmax(0,1fr) 70px}.finding-review .fr-row span:nth-child(4),.finding-review .fr-row .fr-coord{display:none}}

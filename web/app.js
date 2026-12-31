@@ -430,6 +430,102 @@ function renderBacktest() {
   </details>`;
 }
 
+
+function tacticalReview() {
+  const rounds = (FINDING?.lotus?.team?.B?.rounds) || [];
+  const even = rounds.filter((r) => r.alivePlant != null && r.alivePlant === r.aliveDef);
+  const wins = even.filter((r) => r.won).length;
+  const losses = even.filter((r) => !r.won).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+  return { even, wins, losses, total: even.length };
+}
+
+function tacticalBriefText() {
+  const { even, wins, losses } = tacticalReview();
+  const st = FINDING.roundState.strata;
+  const lines = [
+    "# Sightline review sheet · Cloud9 Lotus B post-plants",
+    "",
+    "## Observed facts",
+    `- Cloud9 converted 10 of 24 B-site plants (41.7%) vs 61 of 91 on A+C (67.0%): -25.4 points.`,
+    `- With even players alive at plant, B converted ${wins} of ${even.length} (${(wins / even.length * 100).toFixed(1)}%) vs A+C ${st.even.AC.converted} of ${st.even.AC.planted} (${(st.even.AC.rate * 100).toFixed(1)}%).`,
+    `- Standardising to the pooled alive-at-plant mix narrows the B vs A+C gap to 12.7 points; the series-cluster bootstrap interval for the standardised gap crosses zero (descriptive sensitivity check, not a significance test).`,
+    "",
+    "## Testable hypothesis (not a proven cause)",
+    "When Cloud9 plants B with even players alive, the first post-plant duel is lost without an immediate trade, or utility forces defenders off the default retake crossfire. Test this on the review queue before changing practice.",
+    "",
+    "## Questions for each lost even-player B plant",
+    "1. Who takes the first post-plant duel, and is a teammate positioned to trade immediately?",
+    "2. What utility is available after plant, and does it separate the retake pair or delay the flank?",
+    "3. Were defenders already contested on the plant side, or did they concede space and retake together?",
+    "4. Does the crossfire hold from B Pillars and B Upper, or does one angle get isolated?",
+    "5. What is the next practice rep? Crossfire drill, trade discipline, or post-plant utility sequence.",
+    "",
+    "## Review queue · lost even-player B plants (newest first)",
+    "| Date | Series | Game / Round | Alive at plant | First blood | Plant xy | Round id |",
+    "|---|---|---|---|---|---|---|",
+    ...losses.map((r) => `| ${r.date} | ${r.series} | G${r.game} R${r.round} | ${r.alivePlant}v${r.aliveDef} | ${r.firstBlood === true ? "Cloud9" : r.firstBlood === false ? "opponent" : "none"} | ${(r.plant || []).map((x) => x.toFixed(3)).join(", ")} | ${r.id} |`),
+    "",
+    "## Limits",
+    "- 24 B-site plants across 13 series; rounds within a series are correlated.",
+    "- Economy and utility are not controlled; alive players are stratified, not adjusted for economy.",
+    "- This queue prioritises review; it does not establish the cause of the conversion gap.",
+    ""
+  ];
+  return lines.join("\n");
+}
+
+function bindTacticalReview() {
+  const dl = $("#review-download");
+  if (dl) dl.addEventListener("click", () => {
+    const blob = new Blob([tacticalBriefText()], { type: "text/markdown" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "sightline-lotus-b-review-sheet.md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("Review sheet downloaded");
+  });
+  const cp = $("#review-copy");
+  if (cp) cp.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(tacticalBriefText()); toast("Review sheet copied"); }
+    catch { toast("Select the review sheet to copy"); }
+  });
+}
+
+function tacticalReviewHtml() {
+  const { even, wins, losses } = tacticalReview();
+  if (!even.length) return "";
+  const rate = (wins / even.length * 100).toFixed(1);
+  const st = FINDING.roundState.strata.even;
+  const rowHtml = losses.map((r) => `<div class="fr-row">
+    <span class="fr-date">${esc(r.date)}</span>
+    <b>${esc(r.series)}</b>
+    <span>G${r.game} R${r.round} · ${r.alivePlant}v${r.aliveDef}</span>
+    <span>FB ${r.firstBlood === true ? "Cloud9" : r.firstBlood === false ? "opponent" : "none"}</span>
+    <span class="fr-coord">${(r.plant || []).map((x) => x.toFixed(2)).join(", ")}</span>
+  </div>`).join("");
+  return `<div class="finding-review">
+    <div class="fr-title"><span>Review queue · even-player B plants</span><span class="unit">${losses.length} lost rounds to watch</span></div>
+    <div class="fr-stats">
+      <div><b>${wins} / ${even.length}</b><span>B converted · ${rate}%</span></div>
+      <div><b>${st.AC.converted} / ${st.AC.planted}</b><span>A+C converted · ${(st.AC.rate * 100).toFixed(1)}%</span></div>
+      <div><b>${(st.AC.rate * 100 - wins / even.length * 100).toFixed(1)} pts</b><span>gap with even players</span></div>
+    </div>
+    <p class="fr-hyp"><b>Testable hypothesis, not a proven cause:</b> with even players alive at B plant, the first post-plant duel is lost without an immediate trade, or post-plant utility fails to break the default retake pair. Watch these ${losses.length} lost rounds and check the trade window, utility after plant and whether the B Pillars / B Upper crossfire stays connected.</p>
+    <details class="fr-details" open>
+      <summary>Open the ${losses.length} lost even-player B rounds</summary>
+      <div class="fr-list">${rowHtml}</div>
+    </details>
+    <div class="fr-actions">
+      <button type="button" id="review-download">Download review sheet (.md)</button>
+      <button type="button" id="review-copy">Copy review sheet</button>
+      <span>Facts, hypothesis and unanswered questions are kept separate. This is a review target, not a causal claim.</span>
+    </div>
+  </div>`;
+}
+
 function renderFinding() {
   const el = $("#finding");
   if (!el) return;
@@ -479,6 +575,7 @@ function renderFinding() {
     <p class="finding-deck">Cloud9 converted <button type="button" class="count-btn" data-open-site="B">${h.converted} of ${h.planted} B-site plants (${pct(h.rate, 1)})</button>, Wilson 95% CI ${pct(h.wilson[0], 1)}–${pct(h.wilson[1], 1)}, across ${h.series} series. On A and C combined it converted <button type="button" class="count-btn alt" data-open-site="other">${comp.converted} of ${comp.planted} (${pct(comp.rate, 1)})</button> — <b>${Math.abs(h.differencePp).toFixed(1)} points lower on B</b>. Opponents planted B ${oppB.planted} times in Cloud9's Lotus series and converted ${oppB.converted} (${pct(oppB.rate, 1)}).</p>
     <div class="finding-sites">${cards}</div>
     ${stateBlock}
+    ${tacticalReviewHtml()}
     <div class="finding-practice">
       <div>
         <div class="pt">Practice next</div>
@@ -500,6 +597,7 @@ function renderFinding() {
       <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Round state:</b> alive players are replayed from the event stream (kills, self/team kills, revives, reversals) and snapshotted at the plant, then stratified into man advantage, even and behind and standardised to the pooled mix. <b>Sensitivity:</b> 2,000 series-cluster bootstrap resamples and leave-one-series-out recomputation. <b>Not controlled:</b> economy, utility, post-plant positions and map side interactions. Full radar check, round-state table, bootstrap, sensitivity, backtest and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-site]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openSite, "all")));
+  bindTacticalReview();
   const share = $("#finding-share");
   if (share) share.addEventListener("click", async () => {
     const url = `${location.origin}${location.pathname}#finding=lotus-b`;
