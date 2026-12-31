@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sightline — VALORANT scouting desk for Cloud9</title>
-<meta name="description" content="Turn GRID VALORANT event feeds into an opponent scout card: plant maps, first-blood timing, retake rates, utility fingerprints and player form. Built for the Cloud9 x JetBrains Sky's The Limit Hackathon.">
-<meta property="og:title" content="Sightline — VALORANT scouting desk">
-<meta property="og:description" content="Opponent scout cards from real GRID event data: where they plant, when they strike, how they convert.">
+<title>Sightline — opponent scouting for VALORANT</title>
+<meta name="description" content="Choose an opponent, map and side, see where their utility and weapon engagements show up, and open the rounds to review. Built for the Cloud9 x JetBrains Sky's The Limit Hackathon.">
+<meta property="og:title" content="Sightline — opponent scouting for VALORANT">
+<meta property="og:description" content="Opponent-first scouting from real GRID VALORANT event feeds: utility cast origins, observed Operator and Odin engagements, plants, tempo and a round review queue.">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -16,122 +16,345 @@
     <span class="brand-text">SIGHTLINE</span>
     <span class="brand-sub">C9 VALORANT SCOUT DESK</span>
   </div>
+  <nav class="mainnav" id="mainnav" aria-label="Sections">
+    <button type="button" data-view="scout" class="on">Opponent scout</button>
+    <button type="button" data-view="utility">Utility map</button>
+    <button type="button" data-view="weapons">Weapon usage</button>
+    <button type="button" data-view="review">Review queue <span class="navcount" id="nav-queue-count">0</span></button>
+    <button type="button" data-view="self">Self scout</button>
+    <button type="button" data-view="methods">Methods</button>
+  </nav>
   <div class="topmeta">
     <span class="pill">2025 VCT AMERICAS</span>
-    <span class="topnote">inspected with JetBrains IDEA</span>
+    <span class="topnote">GRID event data</span>
   </div>
 </header>
 
-<main class="shell">
-  <aside class="rail">
-    <div class="rail-block">
-      <div class="label">Scout target</div>
-      <label class="field"><span>Opponent</span><select id="team-sel"></select></label>
-      <label class="field"><span>Map</span><select id="map-sel"></select></label>
-      <div class="field-note" id="sample-note"></div>
-    </div>
-
-    <div class="rail-block">
-      <div class="label">Side of the map</div>
-      <div class="seg" id="side-seg" role="group" aria-label="Side">
-        <button type="button" data-side="attack" class="on">ATTACK</button>
-        <button type="button" data-side="defense">DEFENSE</button>
+<main>
+  <!-- OPPONENT SCOUT -->
+  <section id="view-scout" class="shell view" data-view-panel="scout">
+    <aside class="rail">
+      <div class="rail-block">
+        <div class="label">Scout target</div>
+        <label class="field"><span>Opponent</span><select id="team-sel"></select></label>
+        <label class="field"><span>Map</span><select id="map-sel"></select></label>
+        <div class="field-note" id="sample-note"></div>
       </div>
-    </div>
 
-    <div class="rail-block">
-      <div class="label">Map layer</div>
-      <div id="layer-list" class="layers"></div>
-    </div>
-
-    <div class="rail-block scope">
-      <div class="label">Data scope</div>
-      <div class="scope-row"><b id="scope-series">19</b><span>Cloud9 series</span></div>
-      <div class="scope-row"><b id="scope-maps">10</b><span>maps</span></div>
-      <div class="scope-row"><b id="scope-rounds">965</b><span>rounds parsed</span></div>
-      <p class="fine">GRID event feeds for Cloud9's 2025 VCT Americas season. Raw feeds are never committed; this page loads aggregate counts and 36×36 heat bins only.</p>
-    </div>
-  </aside>
-
-  <section class="board">
-    <section class="finding" id="finding" hidden></section>
-    <section class="finding briefing" id="briefing" hidden></section>
-
-    <div class="board-head">
-      <div>
-        <div class="eyebrow">SCOUT CARD <span class="slash">/</span> OPPONENT PROFILE</div>
-        <h1 id="title">NRG <span class="on">on</span> Fracture</h1>
-        <div class="subline" id="subline">—</div>
-      </div>
-      <div class="side-stamp" id="side-stamp">ATTACK</div>
-    </div>
-
-    <div class="kpis" id="kpis"></div>
-
-    <div class="map-card panel">
-      <div class="panel-head">
-        <div><span class="label">Heatmap</span><b id="layer-title">Plants</b></div>
-        <div class="map-tools">
-          <span class="legend" id="legend"></span>
-          <span class="marks" id="marks-count"></span>
+      <div class="rail-block">
+        <div class="label">Side of the map</div>
+        <div class="seg" id="side-seg" role="group" aria-label="Side">
+          <button type="button" data-side="attack" class="on">ATTACK</button>
+          <button type="button" data-side="defense">DEFENSE</button>
         </div>
       </div>
-      <div class="map-stage" id="map-stage">
-        <img id="map-img" alt="Map radar" draggable="false">
-        <canvas id="heat" width="720" height="720"></canvas>
-        <div class="hot-tag" id="hot-tag"></div>
-        <div class="map-empty" id="map-empty">No marks for this layer in the sample yet.</div>
+
+      <div class="rail-block">
+        <div class="label">Map layer</div>
+        <div id="layer-list" class="layers"></div>
       </div>
-      <div class="map-foot" id="map-foot">—</div>
+
+      <div class="rail-block scope">
+        <div class="label">Data scope</div>
+        <div class="scope-row"><b id="scope-series">19</b><span>Cloud9 series</span></div>
+        <div class="scope-row"><b id="scope-maps">10</b><span>maps</span></div>
+        <div class="scope-row"><b id="scope-rounds">965</b><span>rounds parsed</span></div>
+        <p class="fine">GRID event feeds for Cloud9's 2025 VCT Americas season. Raw feeds are never committed; this page loads aggregate counts and 36×36 bins.</p>
+      </div>
+    </aside>
+
+    <section class="board">
+      <div class="board-head">
+        <div>
+          <div class="eyebrow">OPPONENT SCOUT <span class="slash">/</span> SCOUT CARD</div>
+          <h1 id="title">NRG <span class="on">on</span> Lotus</h1>
+          <div class="subline" id="subline">—</div>
+        </div>
+        <div class="board-head-right">
+          <button type="button" class="ghost-btn" id="scout-utility-link">Open utility map →</button>
+          <div class="side-stamp" id="side-stamp">ATTACK</div>
+        </div>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="map-card panel">
+        <div class="panel-head">
+          <div><span class="label">Heatmap</span><b id="layer-title">Plants</b></div>
+          <div class="map-tools">
+            <span class="legend" id="legend"></span>
+            <span class="marks" id="marks-count"></span>
+          </div>
+        </div>
+        <div class="map-stage" id="map-stage">
+          <img id="map-img" alt="Map radar" draggable="false">
+          <canvas id="heat" width="720" height="720"></canvas>
+          <div class="hot-tag" id="hot-tag"></div>
+          <div class="map-empty" id="map-empty">No marks for this layer in the sample yet.</div>
+        </div>
+        <div class="map-foot" id="map-foot">—</div>
+      </div>
+
+      <div class="two">
+        <div class="panel timing">
+          <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds after barrier drop</span></div>
+          <div id="timing-chart" class="chart"></div>
+        </div>
+        <div class="panel utils">
+          <div class="panel-head"><div><span class="label">Utility fingerprint</span><b>Most-cast abilities</b></div><span class="unit" id="util-total"></span></div>
+          <div id="util-bars" class="ubars"></div>
+        </div>
+      </div>
+
+      <div class="panel players">
+        <div class="panel-head"><div><span class="label">Personnel</span><b>Who does the damage</b></div><span class="unit">sample totals</span></div>
+        <div class="table-wrap"><table id="player-table"></table></div>
+      </div>
+    </section>
+
+    <aside class="reads">
+      <div class="read-head">
+        <div class="label">SCOUT READS</div>
+        <h2>What the tape says</h2>
+      </div>
+      <div id="priority"></div>
+      <div id="insights" class="insights"></div>
+
+      <div class="coach-card">
+        <div class="panel-head"><div><span class="label">COACH'S NEXT MOVE</span><b id="coach-title">Practice priorities</b></div><span class="unit" id="coach-base"></span></div>
+        <div id="coach-note" class="coach-note"></div>
+        <div id="coach" class="coach-list"></div>
+      </div>
+
+      <div class="brief-card">
+        <div class="panel-head"><div><span class="label">Copy-ready</span><b>Scout brief</b></div><button id="copy-btn" type="button">COPY</button></div>
+        <pre id="brief"></pre>
+      </div>
+    </aside>
+  </section>
+
+  <!-- UTILITY MAP -->
+  <section id="view-utility" class="view page-wrap" data-view-panel="utility" hidden>
+    <div class="view-head">
+      <div>
+        <div class="eyebrow">UTILITY MAP <span class="slash">/</span> CAST ORIGINS</div>
+        <h1>Where opponents cast utility</h1>
+        <p class="view-sub" id="u-sub">Pick an opponent, map and side. Each mark is the caster's position at activation — not the deployed object's landing point.</p>
+      </div>
+      <div class="view-actions">
+        <button type="button" class="action-btn" id="u-queue-all">Add matching rounds to review</button>
+      </div>
     </div>
 
-    <div class="two">
-      <div class="panel timing">
-        <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds after barrier drop</span></div>
-        <div id="timing-chart" class="chart"></div>
+    <div class="toolbar panel">
+      <label class="field"><span>Opponent</span><select id="u-team"></select></label>
+      <label class="field"><span>Map</span><select id="u-map"></select></label>
+      <div class="field"><span>Side</span><div class="seg small" id="u-side" role="group" aria-label="Utility side">
+        <button type="button" data-side="attack" class="on">ATTACK</button>
+        <button type="button" data-side="defense">DEFENSE</button>
+      </div></div>
+      <label class="field"><span>Agent</span><select id="u-agent"></select></label>
+      <label class="field"><span>Ability</span><select id="u-ability"></select></label>
+      <label class="field"><span>Time after barrier</span><select id="u-bucket">
+        <option value="all">All times</option>
+        <option value="pre">Pre-barrier</option>
+        <option value="early">0–30s</option>
+        <option value="mid">30–60s</option>
+        <option value="late">60s+</option>
+      </select></label>
+    </div>
+
+    <div class="u-grid">
+      <div class="panel map-card">
+        <div class="panel-head">
+          <div><span class="label">Cast origins · 36×36 bins</span><b id="u-map-title">—</b></div>
+          <div class="map-tools">
+            <span class="legend" id="u-legend"><i style="background:var(--cyan)"></i>casts</span>
+            <span class="honest-chip">ORIGIN, NOT LANDING POINT</span>
+          </div>
+        </div>
+        <div class="map-stage" id="u-map-stage">
+          <img id="u-map-img" alt="Map radar" draggable="false">
+          <canvas id="u-heat" width="720" height="720"></canvas>
+          <div class="hot-tag" id="u-hot-tag"></div>
+          <div class="map-empty" id="u-empty">No casts match these filters. Try another ability, agent or time bucket.</div>
+        </div>
+        <div class="u-cell-row">
+          <span class="cell-chip" id="u-cell-chip" hidden></span>
+          <span class="map-foot" id="u-map-foot">Click a cell to narrow the contributing rounds.</span>
+        </div>
       </div>
-      <div class="panel utils">
-        <div class="panel-head"><div><span class="label">Utility fingerprint</span><b>Most-cast abilities</b></div><span class="unit" id="util-total"></span></div>
-        <div id="util-bars" class="ubars"></div>
+
+      <div class="u-side">
+        <div class="u-kpis" id="u-kpis"></div>
+        <div class="panel u-panel">
+          <div class="panel-head"><div><span class="label">Players</span><b>Who casts this ability</b></div><span class="unit">casts · rounds</span></div>
+          <div class="table-wrap"><table id="u-players"></table></div>
+        </div>
+        <div class="panel u-panel">
+          <div class="panel-head"><div><span class="label">Coverage</span><b>How to read this panel</b></div></div>
+          <p class="fine" id="u-rule"></p>
+        </div>
       </div>
     </div>
 
-    <div class="panel players">
-      <div class="panel-head"><div><span class="label">Personnel</span><b>Who does the damage</b></div><span class="unit">sample totals</span></div>
-      <div class="table-wrap"><table id="player-table"></table></div>
+    <div class="two u-two">
+      <div class="panel u-panel">
+        <div class="panel-head"><div><span class="label">Leaderboard</span><b>Abilities for this side</b></div><span class="unit" id="u-board-unit"></span></div>
+        <div id="u-leaderboard" class="leaderboard"></div>
+      </div>
+      <div class="panel u-panel">
+        <div class="panel-head"><div><span class="label">Selection</span><b>What is included</b></div></div>
+        <div id="u-selection" class="selection-box"></div>
+      </div>
+    </div>
+
+    <div class="panel u-rounds">
+      <div class="panel-head">
+        <div><span class="label">Contributing rounds</span><b id="u-rounds-title">—</b></div>
+        <div class="round-actions">
+          <button type="button" class="mini-btn" id="u-queue-visible">Add shown rounds</button>
+        </div>
+      </div>
+      <div id="u-rounds-list" class="round-cards"></div>
     </div>
   </section>
 
-  <aside class="reads">
-    <div class="read-head">
-      <div class="label">SCOUT READS</div>
-      <h2>What the tape says</h2>
+  <!-- WEAPON USAGE -->
+  <section id="view-weapons" class="view page-wrap" data-view-panel="weapons" hidden>
+    <div class="view-head">
+      <div>
+        <div class="eyebrow">WEAPON USAGE <span class="slash">/</span> OBSERVED ENGAGEMENTS</div>
+        <h1>Operator and Odin engagements</h1>
+        <p class="view-sub">Recorded kills and damage only. This feed has no buy-phase inventory, so this is not a purchase or hold-frequency tracker.</p>
+      </div>
+      <div class="view-actions">
+        <button type="button" class="action-btn" id="w-queue-all">Add matching rounds to review</button>
+      </div>
     </div>
-    <div id="insights" class="insights"></div>
 
-    <div class="coach-card">
-      <div class="panel-head"><div><span class="label">COACH'S NEXT MOVE</span><b id="coach-title">Practice priorities</b></div><span class="unit" id="coach-base"></span></div>
-      <div id="coach-note" class="coach-note"></div>
-      <div id="coach" class="coach-list"></div>
+    <div class="toolbar panel">
+      <label class="field"><span>Opponent</span><select id="w-team"></select></label>
+      <label class="field"><span>Map</span><select id="w-map"></select></label>
+      <div class="field"><span>Side</span><div class="seg small" id="w-side" role="group" aria-label="Weapon side">
+        <button type="button" data-side="attack" class="on">ATTACK</button>
+        <button type="button" data-side="defense">DEFENSE</button>
+      </div></div>
+      <div class="field"><span>Weapon</span><div class="seg small" id="w-weapon" role="group" aria-label="Weapon">
+        <button type="button" data-weapon="operator" class="on">OPERATOR</button>
+        <button type="button" data-weapon="odin">ODIN</button>
+      </div></div>
+    </div>
+
+    <div class="honest-banner" id="w-honesty">
+      <b>Inventory limit:</b> GRID event feeds used here do not expose buy-phase purchases or weapons held without a recorded fight. These numbers count <b>observed engagement rounds</b> (a recorded Operator/Odin kill or damage event), divided by <b>all eligible rounds</b> on the selected side. “0 observed engagements” does not mean “0 purchases.”
+    </div>
+
+    <div class="w-kpis" id="w-kpis"></div>
+
+    <div class="u-grid">
+      <div class="panel map-card">
+        <div class="panel-head">
+          <div><span class="label" id="w-map-label">Observed event locations</span><b id="w-map-title">—</b></div>
+          <div class="map-tools"><span class="legend" id="w-legend"></span></div>
+        </div>
+        <div class="map-stage" id="w-map-stage">
+          <img id="w-map-img" alt="Map radar" draggable="false">
+          <canvas id="w-heat" width="720" height="720"></canvas>
+          <div class="map-empty" id="w-empty">No recorded Operator/Odin events for this selection.</div>
+        </div>
+        <div class="map-foot" id="w-map-foot">—</div>
+      </div>
+
+      <div class="u-side">
+        <div class="panel u-panel">
+          <div class="panel-head"><div><span class="label">Players</span><b>Observed weapon engagements</b></div><span class="unit">rounds · kills</span></div>
+          <div class="table-wrap"><table id="w-players"></table></div>
+        </div>
+        <div class="panel u-panel">
+          <div class="panel-head"><div><span class="label">Event timeline</span><b>By round</b></div><span class="unit" id="w-rounds-unit"></span></div>
+          <div id="w-timeline" class="timeline-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel u-rounds">
+      <div class="panel-head">
+        <div><span class="label">Contributing rounds</span><b id="w-rounds-title">—</b></div>
+        <div class="round-actions"><button type="button" class="mini-btn" id="w-queue-visible">Add shown rounds</button></div>
+      </div>
+      <div id="w-rounds-list" class="round-cards"></div>
+    </div>
+  </section>
+
+  <!-- REVIEW QUEUE -->
+  <section id="view-review" class="view page-wrap" data-view-panel="review" hidden>
+    <div class="view-head">
+      <div>
+        <div class="eyebrow">REVIEW QUEUE <span class="slash">/</span> WATCH LIST</div>
+        <h1>Rounds to watch, with the reason</h1>
+        <p class="view-sub">Add rounds from the Utility map, Weapon usage or Self scout. Duplicate rounds merge their reasons; filtering never invents a new round.</p>
+      </div>
+      <div class="view-actions">
+        <button type="button" class="action-btn" id="q-download">Download Markdown</button>
+        <button type="button" class="ghost-btn" id="q-copy">Copy</button>
+        <button type="button" class="ghost-btn danger" id="q-clear">Clear all</button>
+      </div>
+    </div>
+    <div id="q-empty" class="panel empty-queue">
+      <b>Your review queue is empty.</b>
+      <p>Open the <button type="button" class="link-btn" data-goto="utility">Utility map</button> or <button type="button" class="link-btn" data-goto="weapons">Weapon usage</button>, pick a slice, then add matching rounds. You can also add the 10 lost even-player Lotus B rounds from <button type="button" class="link-btn" data-goto="self">Self scout</button>.</p>
+    </div>
+    <div id="q-list" class="q-list"></div>
+  </section>
+
+  <!-- SELF SCOUT -->
+  <section id="view-self" class="view page-wrap" data-view-panel="self" hidden>
+    <div class="view-head">
+      <div>
+        <div class="eyebrow">SELF SCOUT <span class="slash">/</span> CLOUD9</div>
+        <h1>Cloud9 review targets</h1>
+        <p class="view-sub">Self-scouting findings and the practice review queue. The opponent-first workspace is under Opponent scout.</p>
+      </div>
+    </div>
+    <section class="finding" id="finding" hidden></section>
+  </section>
+
+  <!-- METHODS -->
+  <section id="view-methods" class="view page-wrap" data-view-panel="methods" hidden>
+    <div class="view-head">
+      <div>
+        <div class="eyebrow">METHODS <span class="slash">/</span> COVERAGE, LIMITS, HOLDOUT</div>
+        <h1>How Sightline reads the tape</h1>
+        <p class="view-sub">Opponent brief, statistical limits and the chronological holdout check. Every rate has a visible denominator and every positional layer names what the coordinate means.</p>
+      </div>
+    </div>
+    <div class="panel method-panel">
+      <div class="panel-head"><div><span class="label">Read this first</span><b>Three coordinate and data rules</b></div></div>
+      <div class="method-grid">
+        <div><b>Positions</b><p>World coordinates are converted with Riot's per-map transform, then binned to a 36×36 grid over the radar image. Plants, kills and deaths are event positions.</p></div>
+        <div><b>Utility coordinates</b><p>The GRID ability supplement stores the caster's world position at activation. A mark therefore shows where an ability was cast from, not where a trap, smoke or wall landed.</p></div>
+        <div><b>Weapons</b><p>Operator and Odin rows count recorded kills and damage events. No buy-phase inventory exists in this feed, so purchase and hold frequency cannot be claimed.</p></div>
+      </div>
+    </div>
+    <section class="finding briefing" id="briefing" hidden></section>
+    <div class="panel method-panel">
+      <div class="panel-head"><div><span class="label">Chronological check</span><b>Holdout backtest</b></div></div>
       <div id="backtest-note" class="backtest-note"></div>
     </div>
-
-    <div class="brief-card">
-      <div class="panel-head"><div><span class="label">Copy-ready</span><b>Scout brief</b></div><button id="copy-btn" type="button">COPY</button></div>
-      <pre id="brief"></pre>
-    </div>
-
-    <div class="method">
+    <div class="panel method-panel">
       <div class="label">METHOD</div>
       <p>Map marks are event-derived positions normalised into the radar frame and binned to a 36×36 grid. Timing runs from barrier drop, after the buy phase. Utility comes from GRID's ability-cast supplement joined by game and timestamp. A scout card describes this sample; it is not a match prediction. The plant-rate prior is the one signal that beat a league baseline in the chronological holdout; win rate and defense did not.</p>
+      <p>Links: <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/docs/validation.md" target="_blank" rel="noopener">validation.md</a> · <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/tactics.py" target="_blank" rel="noopener">tactics.py</a> · <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/opponent_findings.py" target="_blank" rel="noopener">opponent_findings.py</a></p>
     </div>
-  </aside>
+  </section>
 </main>
 
 <footer class="foot">
   <span>SIGHTLINE · a Cloud9 x JetBrains Sky's The Limit 2026 entry</span>
   <span>Data: GRID official VALORANT event feeds, licensed for this hackathon · Map radars: Riot Games via valorant-api.com</span>
 </footer>
+
 <div class="modal" id="rounds-modal" hidden>
   <button class="modal-backdrop" type="button" aria-label="Close contributing rounds" data-close></button>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">

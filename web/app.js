@@ -21,13 +21,155 @@ const LAYERS = {
   ],
 };
 
-const state = { team: "NRG", map: "fracture", side: "attack", layer: "plant" };
+const state = { view: "scout", team: "NRG", map: "lotus", side: "attack", layer: "plant" };
+const U = { team: "NRG", map: "lotus", side: "attack", agent: "", ability: "", bucket: "all", cell: null };
+const W = { team: "NRG", map: "lotus", side: "attack", weapon: "odin" };
 let DATA = null;
+let TACTICS = null;
 let BACKTEST = null;
 let FINDING = null;
 let BRIEFING = null;
 let MODAL = null;
+let QUEUE = [];
 let mapImgReady = false;
+let uImgSlug = null;
+let wImgSlug = null;
+const QKEY = "sightline-review-queue-v2";
+const VIEWS = ["scout", "utility", "weapons", "review", "self", "methods"];
+const WEAPON_LABEL = { operator: "Operator", odin: "Odin" };
+const BUCKET_LABEL = { all: "all times", pre: "pre-barrier", early: "0–30s", mid: "30–60s", late: "60s+" };
+const BUCKET_ORDER = ["pre", "early", "mid", "late"];
+const GROUP_COLOR = { placeable: "#c9f450", recon: "#55d6ff", smokes: "#b59bff", flashes: "#ffb454", stall: "#ff9a7a", other: "#85938c" };
+const mapName = (m) => DATA?.maps?.[m]?.name || titleCase(m);
+const sideLabel = (s) => s === "attack" ? "attack" : "defense";
+const pct1 = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+const signedPct = (v) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)} pts`;
+
+/* ---------- review queue ---------- */
+function loadQueue() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(QKEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((x) => x && x.id).map((x) => ({ ...x, reasons: Array.isArray(x.reasons) ? x.reasons : [], filters: Array.isArray(x.filters) ? x.filters : [] }));
+  } catch { return []; }
+}
+function saveQueue() {
+  try { localStorage.setItem(QKEY, JSON.stringify(QUEUE)); } catch {}
+  updateQueueCount();
+}
+function updateQueueCount() {
+  const el = $("#nav-queue-count");
+  if (!el) return;
+  el.textContent = String(QUEUE.length);
+  el.classList.toggle("zero", !QUEUE.length);
+}
+function kindRank(k) { return k === "weapon" ? 2 : k === "self" ? 3 : k === "utility" ? 1 : 0; }
+function queueAddRound(round, kind, reason, extra = {}) {
+  if (!round || !round.id) return false;
+  let item = QUEUE.find((x) => x.id === round.id);
+  const filterLine = extra.filter || "";
+  if (!item) {
+    item = {
+      id: round.id, kind, date: round.date || "", seriesId: round.seriesId || "", series: round.series || "",
+      gameId: round.gameId || "", game: round.game, round: round.round, side: round.side || extra.side || "",
+      won: round.won, team: extra.team || state.team, map: extra.map || state.map,
+      title: extra.title || round.detail || "", reasons: [], filters: [], added: new Date().toISOString(),
+    };
+    QUEUE.push(item);
+  } else {
+    if (kindRank(kind) > kindRank(item.kind)) item.kind = kind;
+    if (!item.title && (extra.title || round.detail)) item.title = extra.title || round.detail;
+  }
+  if (reason && !item.reasons.includes(reason)) item.reasons.push(reason);
+  if (filterLine && !item.filters.includes(filterLine)) item.filters.push(filterLine);
+  return true;
+}
+function addRoundsToQueue(rounds, kind, makeReason, extra = {}) {
+  let added = 0;
+  for (const r of rounds) if (queueAddRound(r, kind, makeReason(r), extra)) added++;
+  saveQueue();
+  return added;
+}
+function queueAddSelfLosses() {
+  const { losses } = tacticalReview();
+  if (!losses.length) return;
+  const filters = "Self scout · Cloud9 on Lotus · lost even-player B plants";
+  const n = addRoundsToQueue(losses, "self", (r) => `Lost even-player Lotus B post-plant (${r.alivePlant}v${r.aliveDef} at plant${r.firstBlood === true ? ", Cloud9 first blood" : r.firstBlood === false ? ", opponent first blood" : ""})`, { team: "Cloud9", map: "lotus", side: "attack", filter: filters });
+  toast(`${n} self-scout round${n === 1 ? "" : "s"} in review queue`);
+  updateQueueCount();
+}
+function queueAddFinding(f) {
+  if (!f) return;
+  const o = f.observed, b = f.baseline, g = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
+  const filters = `Opponent brief · ${f.label} · ${teamName(f.team)} on ${mapName(f.map)} · ${sideLabel(f.side)}`;
+  const reason = `Grade ${f.evidence?.grade || "—"} · ${o.converted}/${o.rounds} (${pct1(o.rate)}) vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) · ${g} pts · ${o.series} series`;
+  const rows = f.rounds || [];
+  const n = addRoundsToQueue(rows, "scout", () => reason, { team: f.team, map: f.map, side: f.side, filter: filters });
+  toast(`${n} round${n === 1 ? "" : "s"} in review queue`);
+}
+function removeQueueItem(id) {
+  QUEUE = QUEUE.filter((x) => x.id !== id);
+  saveQueue();
+  renderQueueView();
+}
+function queueMarkdown() {
+  const byTeam = {};
+  for (const it of QUEUE) {
+    const k = `${teamName(it.team || "—")} · ${mapName(it.map || "—")} · ${sideLabel(it.side || "attack")}`;
+    (byTeam[k] = byTeam[k] || []).push(it);
+  }
+  const lines = [
+    "# Sightline review queue",
+    "",
+    `Generated ${new Date().toISOString().slice(0, 10)} · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"} · 2025 VCT Americas GRID sample`,
+    "",
+    "## Coverage in this queue",
+    ...(Object.keys(byTeam).length ? Object.entries(byTeam).map(([k, v]) => {
+      const series = new Set(v.map((x) => x.seriesId || x.series).filter(Boolean)).size;
+      const dates = v.map((x) => x.date).filter(Boolean).sort();
+      const span = dates.length ? ` · ${dates[0]} to ${dates[dates.length - 1]}` : "";
+      return `- ${k}: ${v.length} round${v.length === 1 ? "" : "s"} · ${series} series${span}`;
+    }) : ["- Empty queue."]),
+    "",
+    "## Limits carried with every round",
+    "- Utility marks are the caster's position at activation, not the deployed object's position or landing point.",
+    "- Operator and Odin rows are observed kills and damage events only. The feed has no buy-phase inventory, purchases or uneventful holds.",
+    "- Self-scout post-plant rows are a review target from an exploratory finding, not a causal claim.",
+    "",
+    "## Rounds to watch",
+    "",
+  ];
+  if (!QUEUE.length) lines.push("_No rounds queued._");
+  [...QUEUE].sort((a, b) => (String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id)))).forEach((it, i) => {
+    lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
+    lines.push(`- Team: ${teamName(it.team)} · Map: ${mapName(it.map)} · Side: ${it.side} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
+    lines.push(`- Round id: ${it.id}`);
+    if (it.title) lines.push(`- Detail: ${it.title}`);
+    if (it.filters.length) lines.push(`- Filters: ${it.filters.join("; ")}`);
+    for (const r of it.reasons) lines.push(`- Why it is here: ${r}`);
+    lines.push("");
+  });
+  return lines.join("\n");
+}
+function downloadText(filename, text, mime = "text/markdown") {
+  const blob = new Blob([text], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function toast(msg) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 1800);
+}
 
 function colorOf(layer) {
   const all = [...LAYERS.attack, ...LAYERS.defense];
@@ -100,6 +242,51 @@ function baseline(team, map, side) {
 
 function kpi(label, value, small, bottom, cls = "") {
   return `<div class="kpi ${cls}"><div class="k">${esc(label)}</div><div class="v">${value}${small ? `<small>${small}</small>` : ""}</div><div class="b">${bottom || ""}</div></div>`;
+}
+
+function priorityTitle(f) {
+  const o = f.observed, b = f.baseline, mn = mapName(f.map), tn = teamName(f.team);
+  if (f.metric === "attack_plant_rate") return `${tn} plant ${mn} in ${o.converted} of ${o.rounds} attack rounds`;
+  if (f.metric === "defense_retake_rate") return `${tn} win ${o.converted} of ${o.rounds} ${mn} retakes`;
+  if (f.metric === "attack_win_rate") return `${tn} win ${o.converted} of ${o.rounds} ${mn} attack rounds`;
+  if (f.metric === "defense_win_rate") return `${tn} win ${o.converted} of ${o.rounds} ${mn} defense rounds`;
+  return `${tn} on ${mn}: ${f.label}`;
+}
+
+function renderPriority() {
+  const el = $("#priority");
+  if (!el) return;
+  if (!BRIEFING) {
+    el.innerHTML = `<div class="priority-empty">Scout reads load with the findings data. Open <button type="button" class="link-btn" data-priority-goto="utility">Utility map</button> to inspect cast origins.</div>`;
+    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); });
+    return;
+  }
+  const rows = [BRIEFING.featured, ...(BRIEFING.top || [])].filter(Boolean);
+  const wanted = state.side === "attack" ? ["attack_plant_rate", "attack_win_rate"] : ["defense_retake_rate", "defense_win_rate"];
+  let f = null;
+  for (const m of wanted) { f = rows.find((x) => x.team === state.team && x.map === state.map && x.metric === m); if (f) break; }
+  if (!f) f = rows.find((x) => x.team === state.team && x.map === state.map);
+  if (!f) {
+    el.innerHTML = `<div class="priority-empty">No graded opponent brief for ${esc(teamName(state.team))} on ${esc(mapName(state.map))} ${esc(state.side)} yet. <button type="button" class="link-btn" data-priority-goto="utility">Check utility cast origins →</button></div>`;
+    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); });
+    return;
+  }
+  const o = f.observed, b = f.baseline, g = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
+  const grade = f.evidence?.grade || "—";
+  el.innerHTML = `<div class="priority-card">
+    <div class="pr-k"><span>PRIORITY READ · ${esc(f.label)}</span><span class="grade grade-${esc(grade)}">GRADE ${esc(grade)}</span></div>
+    <div class="pr-title">${esc(priorityTitle(f))}</div>
+    <div class="pr-meta"><b>${o.converted}/${o.rounds} (${pct1(o.rate)})</b> vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) map-matched · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
+    <div class="pr-actions">
+      <button type="button" class="mini-btn" id="priority-open">Open ${f.rounds?.length || o.rounds} rounds</button>
+      <button type="button" class="mini-btn" id="priority-add">Add to review queue</button>
+    </div>
+    <div class="pr-note">${esc(f.sampleLabel || "")}${f.evidence?.label ? ` · ${esc(f.evidence.label)}` : ""}. A review target, not a prediction.</div>
+  </div>`;
+  const open = $("#priority-open");
+  if (open) open.addEventListener("click", () => { MODAL = { kind: "briefing", finding: f, view: "all" }; renderModal(); });
+  const add = $("#priority-add");
+  if (add) add.addEventListener("click", () => queueAddFinding(f));
 }
 
 function renderKpis(t, side) {
@@ -206,6 +393,7 @@ function drawMap(t, side, layer) {
   tag.style.display = "block";
   tag.style.left = `${pdp[0] * 100}%`;
   tag.style.top = `${pdp[1] * 100}%`;
+  tag.style.transform = peak.nx < 0.18 ? "translate(0,-125%)" : peak.nx > 0.82 ? "translate(-100%,-125%)" : "translate(-50%,-125%)";
   tag.style.color = color;
   tag.style.borderColor = hexA(color, 0.75);
   tag.textContent = `PEAK · ${peak.dir.toUpperCase()} · ${pct(peak.share)}`;
@@ -492,6 +680,8 @@ function bindTacticalReview() {
     try { await navigator.clipboard.writeText(tacticalBriefText()); toast("Review sheet copied"); }
     catch { toast("Select the review sheet to copy"); }
   });
+  const add = $("#review-add-self");
+  if (add) add.addEventListener("click", queueAddSelfLosses);
 }
 
 function tacticalReviewHtml() {
@@ -521,6 +711,7 @@ function tacticalReviewHtml() {
     <div class="fr-actions">
       <button type="button" id="review-download">Download review sheet (.md)</button>
       <button type="button" id="review-copy">Copy review sheet</button>
+      <button type="button" id="review-add-self">Add to review queue</button>
       <span>Facts, hypothesis and unanswered questions are kept separate. This is a review target, not a causal claim.</span>
     </div>
   </div>`;
@@ -865,6 +1056,7 @@ function render() {
   // guard layer validity
   if (!LAYERS[side].some((l) => l.key === state.layer)) state.layer = side === "attack" ? "plant" : "opp_plant";
   renderHeader(t, side);
+  renderPriority();
   renderKpis(t, side);
   renderLayers();
   drawMap(t, side, state.layer);
@@ -928,27 +1120,716 @@ function bindControls() {
   });
 }
 
-function toast(msg) {
-  const el = $("#toast");
-  el.textContent = msg;
-  el.classList.add("show");
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 1800);
+/* ================= utility map ================= */
+const BUCKET_LABEL_SHORT = { pre: "before barrier", early: "0–30s", mid: "30–60s", late: "60s+" };
+let LAST_U_GRID = {};
+let U_ROUND_MAP = new Map();
+let W_ROUND_MAP = new Map();
+
+function abilityMeta(id) {
+  return TACTICS?.meta?.abilities?.[id] || TACTICS?.abilities?.[id] || { id, name: titleCase(id), group: "other", slot: "OTHER" };
+}
+function abilityLabel(id) { return abilityMeta(id).name; }
+function utilTeamList() {
+  return Object.keys(TACTICS?.utility || {}).sort((a, b) => {
+    if (a === "Cloud9") return 1; if (b === "Cloud9") return -1;
+    return teamName(a).localeCompare(teamName(b));
+  });
+}
+function utilMapList(team) {
+  return Object.keys(TACTICS?.utility?.[team] || {}).sort((a, b) => mapName(a).localeCompare(mapName(b)));
+}
+function utilSideList(team, map) {
+  return Object.keys(TACTICS?.utility?.[team]?.[map] || {});
+}
+function utilAgents(team, map, side) {
+  return Object.keys(TACTICS?.utility?.[team]?.[map]?.[side] || {});
+}
+function utilAbilities(team, map, side, agent) {
+  return Object.keys(TACTICS?.utility?.[team]?.[map]?.[side]?.[agent] || {});
+}
+function utilSlice(team = U.team, map = U.map, side = U.side, agent = U.agent, ability = U.ability) {
+  return TACTICS?.utility?.[team]?.[map]?.[side]?.[agent]?.[ability] || null;
+}
+function agentCastTotal(team, map, side, agent) {
+  return Object.values(TACTICS?.utility?.[team]?.[map]?.[side]?.[agent] || {}).reduce((s, v) => s + (v.casts || 0), 0);
+}
+function pickAbilityForAgent(team, map, side, agent) {
+  const abs = utilAbilities(team, map, side, agent);
+  let best = null;
+  for (const ab of abs) {
+    const s = TACTICS.utility[team][map][side][agent][ab];
+    const g = abilityMeta(ab).group;
+    const pref = g === "placeable" && s.casts >= 5 ? 2 : 0;
+    if (!best || pref > best.pref || (pref === best.pref && s.casts > best.casts)) best = { agent, ability: ab, pref, casts: s.casts };
+  }
+  return best ? best.ability : "";
+}
+function defaultUtilityPick(team, map, side) {
+  const agents = utilAgents(team, map, side);
+  let best = null;
+  for (const ag of agents) {
+    for (const ab of utilAbilities(team, map, side, ag)) {
+      const s = TACTICS.utility[team][map][side][ag][ab];
+      const g = abilityMeta(ab).group;
+      const pref = g === "placeable" && s.casts >= 5 ? 2 : 0;
+      if (!best || pref > best.pref || (pref === best.pref && s.casts > best.casts)) best = { agent: ag, ability: ab, pref, casts: s.casts };
+    }
+  }
+  return best || { agent: agents[0] || "", ability: "" };
+}
+function ensureUState() {
+  if (!TACTICS?.utility) return;
+  const teams = utilTeamList();
+  if (!teams.length) return;
+  if (!teams.includes(U.team)) U.team = teams.includes("NRG") ? "NRG" : teams[0];
+  const maps = utilMapList(U.team);
+  if (!maps.includes(U.map)) U.map = maps.includes("lotus") ? "lotus" : maps[0];
+  const sides = utilSideList(U.team, U.map);
+  if (!sides.includes(U.side)) U.side = sides.includes("attack") ? "attack" : sides[0];
+  const agents = utilAgents(U.team, U.map, U.side);
+  if (!agents.includes(U.agent)) {
+    const p = defaultUtilityPick(U.team, U.map, U.side);
+    U.agent = p.agent; U.ability = p.ability;
+  }
+  if (!utilAbilities(U.team, U.map, U.side, U.agent).includes(U.ability)) U.ability = pickAbilityForAgent(U.team, U.map, U.side, U.agent);
+}
+function syncUtilityFromScout() {
+  if (!TACTICS?.utility) return;
+  if (TACTICS.utility[state.team]) U.team = state.team;
+  if (utilMapList(U.team).includes(state.map)) U.map = state.map;
+  if (utilSideList(U.team, U.map).includes(state.side)) U.side = state.side;
+  U.cell = null;
+  if (!utilAgents(U.team, U.map, U.side).includes(U.agent)) U.agent = "";
+  ensureUState();
+}
+function utilityBucketOf(t) {
+  if (t == null) return "unknown";
+  if (t <= 0) return "pre";
+  if (t <= 30) return "early";
+  if (t <= 60) return "mid";
+  return "late";
+}
+function filterUtility(slice, bucket, cell) {
+  const out = [];
+  let casts = 0;
+  const grid = {};
+  if (!slice) return { rounds: out, casts: 0, grid };
+  for (const r of slice.roundsList || []) {
+    const evs = [];
+    for (const e of r.events || []) {
+      const ck = e[0], t = e[1], player = e[2];
+      if (bucket !== "all" && utilityBucketOf(t) !== bucket) continue;
+      if (cell && ck !== cell) continue;
+      evs.push({ cell: ck, t, player });
+    }
+    if (evs.length) {
+      out.push({ meta: r, events: evs });
+      casts += evs.length;
+      for (const e of evs) grid[e.cell] = (grid[e.cell] || 0) + 1;
+    }
+  }
+  return { rounds: out, casts, grid };
+}
+function buildLeaderboard(team, map, side, bucket) {
+  const rows = [];
+  for (const ag of utilAgents(team, map, side)) {
+    for (const ab of utilAbilities(team, map, side, ag)) {
+      const s = TACTICS.utility[team][map][side][ag][ab];
+      let casts = 0; const rset = new Set(); const sset = new Set();
+      for (const r of s.roundsList || []) {
+        for (const e of r.events || []) {
+          if (bucket === "all" || utilityBucketOf(e[1]) === bucket) { casts++; rset.add(r.id); sset.add(r.seriesId); }
+        }
+      }
+      if (casts > 0) rows.push({ agent: ag, ability: ab, group: abilityMeta(ab).group, casts, rounds: rset.size, eligible: s.eligibleRounds, series: sset.size });
+    }
+  }
+  return rows.sort((a, b) => b.casts - a.casts || a.ability.localeCompare(b.ability));
+}
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return Math.abs(h);
+}
+function drawUtilityMap(filtered, grid) {
+  const canvas = $("#u-heat");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  const meta = DATA.maps[U.map];
+  if (!meta) return;
+  const img = $("#u-map-img");
+  if (uImgSlug !== meta.slug) {
+    uImgSlug = meta.slug;
+    img.onload = () => drawUtilityMap(filtered, grid);
+    img.src = `img/maps/${meta.slug}.png`;
+  }
+  LAST_U_GRID = grid;
+  const entries = Object.entries(grid).map(([k, v]) => { const [ix, iy] = k.split(",").map(Number); return { ix, iy, v, key: k }; }).filter((d) => Number.isFinite(d.ix) && Number.isFinite(d.iy) && d.v > 0);
+  const empty = $("#u-empty"), tag = $("#u-hot-tag");
+  if (!filtered.casts || !entries.length) {
+    if (empty) empty.style.display = "flex";
+    if (tag) tag.style.display = "none";
+    return;
+  }
+  if (empty) empty.style.display = "none";
+  const gridN = TACTICS.meta.grid;
+  const cell = W / gridN;
+  const metaAb = abilityMeta(U.ability);
+  const color = GROUP_COLOR[metaAb.group] || "#55d6ff";
+  entries.sort((a, b) => b.v - a.v);
+  const top = entries[0];
+  const total = filtered.casts;
+  const cluster = entries.filter((e) => Math.max(Math.abs(e.ix - top.ix), Math.abs(e.iy - top.iy)) <= 3).reduce((s, e) => s + e.v, 0);
+  // soft density blobs
+  ctx.globalCompositeOperation = "lighter";
+  for (const e of entries) {
+    const cx = ((e.ix + 0.5) / gridN) * W, cy = ((e.iy + 0.5) / gridN) * H;
+    const weight = Math.pow(e.v / top.v, 0.62);
+    const r = cell * (1.5 + 1.6 * weight);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, hexA(color, 0.40 + 0.38 * weight));
+    g.addColorStop(0.45, hexA(color, 0.14 + 0.2 * weight));
+    g.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  // individual casts, binned to cells and jittered within the cell for visibility
+  let idx = 0;
+  for (const r of filtered.rounds) {
+    for (const e of r.events) {
+      const [ix, iy] = e.cell.split(",").map(Number);
+      const jx = ((hashStr(`${e.player}|${e.t}|${idx}|x`) % 9) - 4) * cell * 0.055;
+      const jy = ((hashStr(`${e.player}|${e.t}|${idx}|y`) % 9) - 4) * cell * 0.055;
+      const cx = (ix + 0.5) * cell + jx, cy = (iy + 0.5) * cell + jy;
+      ctx.beginPath(); ctx.arc(cx, cy, 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = hexA(color, 0.72); ctx.fill();
+      idx++;
+    }
+  }
+  // selected cell outline
+  if (U.cell && grid[U.cell]) {
+    const [ix, iy] = U.cell.split(",").map(Number);
+    ctx.strokeStyle = "#ffb454"; ctx.lineWidth = 3;
+    ctx.strokeRect(ix * cell, iy * cell, cell, cell);
+  }
+  // peak ring
+  const px = ((top.ix + 0.5) / gridN) * W, py = ((top.iy + 0.5) / gridN) * H;
+  ctx.strokeStyle = hexA(color, 0.95); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(px, py, 18, 0, Math.PI * 2); ctx.stroke();
+  if (tag) {
+    tag.style.display = "block";
+    tag.style.left = `${((top.ix + 0.5) / gridN) * 100}%`;
+    tag.style.top = `${((top.iy + 0.5) / gridN) * 100}%`;
+    tag.style.transform = top.ix < 5 ? "translate(0,-125%)" : top.ix > gridN - 6 ? "translate(-100%,-125%)" : "translate(-50%,-125%)";
+    tag.style.color = color;
+    tag.style.borderColor = hexA(color, 0.75);
+    tag.textContent = `TOP BIN · ${pct(top.v / total)} OF CASTS`;
+  }
+}
+function roundCardHtml(meta, detail, addAttr, addId, extraClass = "") {
+  const res = meta.won === true ? "WON" : meta.won === false ? "LOST" : "—";
+  return `<div class="round-card ${extraClass}">
+    <div class="rc-date">${esc(meta.date || "")}</div>
+    <div class="rc-main"><b>${esc(meta.series || "")} · G${esc(meta.game)} R${esc(meta.round)}</b><span>${esc(meta.id)} · ${esc(sideLabel(meta.side))}</span></div>
+    <div class="rc-detail">${detail}</div>
+    <div class="rc-add"><button type="button" class="mini-btn" ${addAttr}="${esc(addId)}">+ Review</button> <span class="res ${meta.won === true ? "won" : "lost"}">${res}</span></div>
+  </div>`;
+}
+function renderUtility() {
+  if (!TACTICS?.utility) return;
+  ensureUState();
+  const teamSel = $("#u-team"), mapSel = $("#u-map"), agentSel = $("#u-agent"), abSel = $("#u-ability"), bucketSel = $("#u-bucket");
+  if (!teamSel) return;
+  const teams = utilTeamList();
+  setSelect(teamSel, teams.map((t) => [t, teamName(t) + (t === "Cloud9" ? " (self)" : "")]), U.team);
+  setSelect(mapSel, utilMapList(U.team).map((m) => [m, `${mapName(m)}`]), U.map);
+  const agents = utilAgents(U.team, U.map, U.side).sort((a, b) => agentCastTotal(U.team, U.map, U.side, b) - agentCastTotal(U.team, U.map, U.side, a));
+  setSelect(agentSel, agents.map((a) => [a, `${titleCase(a)} · ${agentCastTotal(U.team, U.map, U.side, a)} casts`]), U.agent);
+  const abs = utilAbilities(U.team, U.map, U.side, U.agent).sort((a, b) => (TACTICS.utility[U.team][U.map][U.side][U.agent][b].casts - TACTICS.utility[U.team][U.map][U.side][U.agent][a].casts));
+  setSelect(abSel, abs.map((a) => [a, `${abilityLabel(a)} · ${abilityMeta(a).group}`]), U.ability);
+  if (bucketSel) bucketSel.value = U.bucket;
+  document.querySelectorAll("#u-side button").forEach((b) => b.classList.toggle("on", b.dataset.side === U.side));
+  const slice = utilSlice();
+  if (!slice) return;
+  const filtered = filterUtility(slice, U.bucket, U.cell);
+  const rounds = filtered.rounds;
+  const seriesCount = new Set(rounds.map((r) => r.meta.seriesId)).size;
+  const players = {};
+  for (const r of rounds) {
+    for (const e of r.events) {
+      if (!players[e.player]) players[e.player] = { casts: 0, rounds: new Set() };
+      players[e.player].casts++;
+      players[e.player].rounds.add(r.meta.id);
+    }
+  }
+  const playerRows = Object.entries(players).map(([name, v]) => ({ name, casts: v.casts, rounds: v.rounds.size })).sort((a, b) => b.casts - a.casts || a.name.localeCompare(b.name));
+  const mn = mapName(U.map), tn = teamName(U.team), ag = titleCase(U.agent), ab = abilityLabel(U.ability), group = abilityMeta(U.ability).group;
+  const filterLine = `Utility map · ${tn} · ${mn} · ${sideLabel(U.side)} · ${ag} · ${ab} · ${BUCKET_LABEL[U.bucket]}${U.cell ? ` · cell ${U.cell}` : ""}`;
+  const bucketPhrase = U.bucket === "all" ? "all times" : `time bucket ${BUCKET_LABEL[U.bucket]}`;
+  const cellPhrase = U.cell ? ` · cell ${U.cell}` : "";
+  const title = `${ag} · ${ab} · ${tn} on ${mn}`;
+  $("#u-map-title").textContent = `${ab} · ${ag} · ${tn} on ${mn}`;
+  $("#u-legend").innerHTML = `<i style="background:${GROUP_COLOR[group] || "#55d6ff"}"></i>cast origins`;
+  // selected cell chip
+  const chip = $("#u-cell-chip");
+  if (chip) {
+    if (U.cell) {
+      chip.hidden = false;
+      chip.innerHTML = `CELL ${esc(U.cell)} · ${filtered.grid[U.cell] || 0} casts <button type="button" data-u-cell-clear aria-label="Clear cell filter">×</button>`;
+    } else { chip.hidden = true; chip.innerHTML = ""; }
+  }
+  const eligible = slice.eligibleRounds;
+  const roundRate = eligible ? rounds.length / eligible : null;
+  $("#u-kpis").innerHTML = [
+    ukpi("Casts", String(filtered.casts), "", `${slice.casts} in full slice${U.bucket === "all" && !U.cell ? "" : " before filters"}`, "cool"),
+    ukpi("Rounds with a cast", String(rounds.length), `/${eligible}`, `${pct1(roundRate)} of eligible ${esc(ag)} ${sideLabel(U.side)} rounds`, "hot"),
+    ukpi("Eligible rounds", String(eligible), "", `rounds where ${esc(ag)} was on ${esc(sideLabel(U.side))} for ${esc(tn)}`, ""),
+    ukpi("Series", String(seriesCount), "", `${slice.series} series in full slice · ${bucketPhrase}`, "warn"),
+  ].join("");
+  $("#u-players").innerHTML = playerRows.length
+    ? `<thead><tr><th>Player</th><th>Casts</th><th>Rounds</th></tr></thead><tbody>${playerRows.map((p) => `<tr><td class="pname">${esc(p.name)}</td><td>${p.casts}</td><td>${p.rounds}</td></tr>`).join("")}</tbody>`
+    : `<tbody><tr><td class="pname">No matching player casts</td><td>0</td><td>0</td></tr></tbody>`;
+  $("#u-rule").textContent = `${TACTICS.meta.utilityRule} Eligible rounds above are rounds on this team-map-side where ${ag} appears in the round roster. A round with several casts counts once for round frequency; total casts stay separate.`;
+  // leaderboard
+  const board = buildLeaderboard(U.team, U.map, U.side, U.bucket);
+  $("#u-board-unit").textContent = `${board.length} abilities · ${BUCKET_LABEL[U.bucket]}`;
+  $("#u-leaderboard").innerHTML = board.length ? board.slice(0, 24).map((row) => `<button type="button" class="lrow ${row.agent === U.agent && row.ability === U.ability ? "on" : ""}" data-u-agent="${esc(row.agent)}" data-u-ability="${esc(row.ability)}">
+      <span class="dot" style="background:${GROUP_COLOR[row.group] || "#85938c"}"></span>
+      <span class="nm">${esc(abilityLabel(row.ability))}<small>${esc(titleCase(row.agent))} · ${esc(row.group)}</small></span>
+      <span class="cv">${row.casts} casts</span>
+      <span class="rv">${row.rounds}/${row.eligible} rds</span>
+    </button>`).join("") : `<div class="fine">No casts in this time bucket.</div>`;
+  $("#u-selection").innerHTML = `<p><b>${esc(ab)}</b> · ${esc(group)} · ${esc(ag)}</p>
+    <p>${esc(tn)} on ${esc(mn)} · ${esc(sideLabel(U.side))} · ${esc(bucketPhrase)}${esc(cellPhrase)}</p>
+    <p><b>${filtered.casts}</b> casts across <b>${rounds.length}</b> rounds; <b>${eligible}</b> eligible ${esc(ag)} ${esc(sideLabel(U.side))} rounds in this slice; <b>${seriesCount}</b> series present${U.cell ? " after the cell filter" : ""}.</p>
+    <p>Cast origin is where the caster stood at activation, not where the object landed. Casting more often is not evidence that an ability worked.</p>`;
+  // map & foot
+  $("#u-map-foot").innerHTML = filtered.casts
+    ? `<b>${filtered.casts}</b> casts in <b>${rounds.length}</b> rounds plotted as cast origins (36×36 bins, dots jittered inside their bin). Top bin: <b>${entriesTopText(filtered.grid, filtered.casts)}</b>. Click a bin to narrow the rounds.`
+    : `No casts match these filters. Try another ability, agent or time bucket.`;
+  drawUtilityMap(filtered, filtered.grid);
+  // round cards
+  U_ROUND_MAP = new Map();
+  const sorted = [...rounds].sort((a, b) => String(b.meta.date + b.meta.id).localeCompare(String(a.meta.date + a.meta.id)));
+  $("#u-rounds-title").textContent = `${rounds.length} round${rounds.length === 1 ? "" : "s"} match · newest first`;
+  $("#u-rounds-list").innerHTML = sorted.length ? sorted.map(({ meta, events }) => {
+    U_ROUND_MAP.set(meta.id, { meta, events });
+    const ps = [...new Set(events.map((e) => e.player))].sort();
+    const cells = [...new Set(events.map((e) => e.cell))];
+    const cellText = cells.length <= 2 ? cells.join(", ") : `${cells.length} bins`;
+    return roundCardHtml(meta, `${events.length} cast${events.length === 1 ? "" : "s"} · ${esc(ps.join(", "))} · ${esc(cellText)}`, "data-u-add", meta.id);
+  }).join("") : `<div class="fine">No contributing rounds in this selection.</div>`;
+  $("#u-queue-all").disabled = !rounds.length;
+  $("#u-queue-visible").disabled = !rounds.length;
+  // bind via delegation; store filter props for add
+  window.__uFilterLine = filterLine;
+  window.__uReasonBase = `Utility map · ${ab} (${group}) · ${ag} · ${bucketPhrase}${cellPhrase}`;
+}
+function entriesTopText(grid, total) {
+  const entries = Object.entries(grid || {}).map(([k, v]) => { const [ix, iy] = k.split(",").map(Number); return { ix, iy, v, k }; }).filter((e) => Number.isFinite(e.ix) && Number.isFinite(e.iy));
+  if (!entries.length) return "none";
+  entries.sort((a, b) => b.v - a.v);
+  const t = entries[0];
+  return `${t.k} at ${pct(t.v / total)} of casts`;
+}
+function ukpi(label, value, small, bottom, cls = "") {
+  return `<div class="ukpi ${cls}"><div class="k">${esc(label)}</div><div class="v">${value}${small ? `<small>${small}</small>` : ""}</div><div class="b">${bottom || ""}</div></div>`;
+}
+function setSelect(sel, pairs, value) {
+  if (!sel) return;
+  sel.innerHTML = pairs.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join("");
+  if (pairs.some(([v]) => v === value)) sel.value = value;
+}
+function addCurrentUtilityRounds() {
+  if (!TACTICS || !U_ROUND_MAP.size) return;
+  let n = 0;
+  for (const { meta, events } of U_ROUND_MAP.values()) {
+    const reason = `${window.__uReasonBase} · ${events.length} cast${events.length === 1 ? "" : "s"} in this round`;
+    if (queueAddRound(meta, "utility", reason, { team: U.team, map: U.map, side: U.side, filter: window.__uFilterLine })) n++;
+  }
+  saveQueue();
+  toast(`${n} utility round${n === 1 ? "" : "s"} added to review queue`);
 }
 
+/* ================= weapons ================= */
+function weaponTeamList() {
+  return Object.keys(TACTICS?.weapons || {}).sort((a, b) => {
+    if (a === "Cloud9") return 1; if (b === "Cloud9") return -1;
+    return teamName(a).localeCompare(teamName(b));
+  });
+}
+function weaponMapList(team) { return Object.keys(TACTICS?.weapons?.[team] || {}); }
+function weaponSideList(team, map) { return Object.keys(TACTICS?.weapons?.[team]?.[map] || {}); }
+function weaponList(team, map, side) { return Object.keys(TACTICS?.weapons?.[team]?.[map]?.[side] || {}); }
+function weaponSlice() { return TACTICS?.weapons?.[W.team]?.[W.map]?.[W.side]?.[W.weapon] || null; }
+function ensureWState() {
+  if (!TACTICS?.weapons) return;
+  const teams = weaponTeamList(); if (!teams.length) return;
+  if (!teams.includes(W.team)) W.team = teams.includes("NRG") ? "NRG" : teams[0];
+  const maps = weaponMapList(W.team); if (!maps.includes(W.map)) W.map = maps.includes("lotus") ? "lotus" : maps[0];
+  const sides = weaponSideList(W.team, W.map); if (!sides.includes(W.side)) W.side = sides.includes("attack") ? "attack" : sides[0];
+  const ws = weaponList(W.team, W.map, W.side); if (!ws.includes(W.weapon)) W.weapon = ws[0] || "operator";
+}
+function drawWeaponMap(slice) {
+  const canvas = $("#w-heat");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const Wc = canvas.width, Hc = canvas.height;
+  ctx.clearRect(0, 0, Wc, Hc);
+  const meta = DATA.maps[W.map];
+  if (!meta) return;
+  const img = $("#w-map-img");
+  if (wImgSlug !== meta.slug) { wImgSlug = meta.slug; img.onload = () => drawWeaponMap(weaponSlice()); img.src = `img/maps/${meta.slug}.png`; }
+  const empty = $("#w-empty");
+  if (!slice || !slice.roundsList?.length) { if (empty) empty.style.display = "flex"; return; }
+  if (empty) empty.style.display = "none";
+  const gridN = TACTICS.meta.grid, cell = Wc / gridN;
+  // draw heat blobs from grid
+  const entries = Object.entries(slice.grid || {}).map(([k, v]) => { const [ix, iy] = k.split(",").map(Number); return { ix, iy, v }; }).filter((d) => Number.isFinite(d.ix) && Number.isFinite(d.iy) && d.v > 0);
+  const max = Math.max(1, ...entries.map((e) => e.v));
+  ctx.globalCompositeOperation = "lighter";
+  for (const e of entries) {
+    const cx = ((e.ix + 0.5) / gridN) * Wc, cy = ((e.iy + 0.5) / gridN) * Hc;
+    const r = cell * (1.5 + 1.5 * Math.pow(e.v / max, 0.62));
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, hexA("#ff6d6d", 0.35 * Math.pow(e.v / max, 0.5)));
+    g.addColorStop(1, hexA("#ff6d6d", 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  let idx = 0;
+  for (const r of slice.roundsList) {
+    for (const ev of r.events || []) {
+      const [ix, iy] = String(ev.cell || "0,0").split(",").map(Number);
+      const jx = ((hashStr(`${ev.player}|${ev.agent}|${ev.time}|${idx}|x`) % 9) - 4) * cell * 0.055;
+      const jy = ((hashStr(`${ev.player}|${ev.agent}|${ev.time}|${idx}|y`) % 9) - 4) * cell * 0.055;
+      const cx = (ix + 0.5) * cell + jx, cy = (iy + 0.5) * cell + jy;
+      const isKill = ev.kind === "kill";
+      ctx.beginPath(); ctx.arc(cx, cy, isKill ? 5.2 : 3.1, 0, Math.PI * 2);
+      ctx.fillStyle = isKill ? "#ff6d6d" : "#ffb454";
+      ctx.globalAlpha = isKill ? 0.95 : 0.8;
+      ctx.fill();
+      if (isKill) { ctx.strokeStyle = "#0b0e11"; ctx.lineWidth = 1.4; ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      idx++;
+    }
+  }
+}
+function renderWeapons() {
+  if (!TACTICS?.weapons) return;
+  ensureWState();
+  const teamSel = $("#w-team"), mapSel = $("#w-map");
+  if (!teamSel) return;
+  setSelect(teamSel, weaponTeamList().map((t) => [t, teamName(t) + (t === "Cloud9" ? " (self)" : "")]), W.team);
+  setSelect(mapSel, weaponMapList(W.team).map((m) => [m, mapName(m)]), W.map);
+  document.querySelectorAll("#w-side button").forEach((b) => b.classList.toggle("on", b.dataset.side === W.side));
+  document.querySelectorAll("#w-weapon button").forEach((b) => b.classList.toggle("on", b.dataset.weapon === W.weapon));
+  const slice = weaponSlice();
+  const mn = mapName(W.map), tn = teamName(W.team), wl = WEAPON_LABEL[W.weapon] || W.weapon;
+  const filterLine = `Weapon usage · ${tn} · ${mn} · ${sideLabel(W.side)} · ${wl}`;
+  $("#w-honesty").innerHTML = `<b>Inventory limit:</b> GRID event feeds used here do not expose buy-phase purchases or weapons held without a recorded fight. These numbers count <b>observed engagement rounds</b> (a recorded ${wl} kill or damage event), divided by <b>all eligible rounds</b> on the selected side. “0 observed engagements” does not mean “0 purchases.”`;
+  if (!slice) {
+    $("#w-kpis").innerHTML = [ukpi("Observed kills", "0", "", "no recorded events", ""), ukpi("Kill rounds", "0", "", "no recorded events", ""), ukpi("Damage rounds", "0", "", "no recorded events", ""), ukpi("Engagement rounds", "0", "", "no recorded events", "hot"), ukpi("Opening kills", "0", "", "no recorded events", ""), ukpi("Series", "0", "", `${esc(tn)} · ${esc(mn)}`, "")].join("");
+    $("#w-players").innerHTML = `<tbody><tr><td class="pname">No recorded ${esc(wl)} engagements in this slice</td></tr></tbody>`;
+    $("#w-timeline").innerHTML = `<div class="fine">No recorded ${esc(wl)} events.</div>`;
+    $("#w-rounds-title").textContent = "0 rounds match";
+    $("#w-rounds-list").innerHTML = `<div class="fine">No ${esc(wl)} rounds for ${esc(tn)} on ${esc(mn)} ${esc(sideLabel(W.side))}. Try another weapon, side or map. This empty state does not mean zero purchases.</div>`;
+    $("#w-queue-all").disabled = true; $("#w-queue-visible").disabled = true;
+    $("#w-map-title").textContent = `${wl} · ${tn} on ${mn}`;
+    $("#w-legend").innerHTML = `<span class="legend"><i style="background:#ff6d6d"></i>kill</span> <span class="legend"><i style="background:#ffb454"></i>damage</span>`;
+    $("#w-map-foot").textContent = `No recorded ${wl} kills or damage events in this slice. Missing events do not establish zero purchases or holds.`;
+    drawWeaponMap(null);
+    return;
+  }
+  const rate = slice.eligibleRounds ? slice.rounds / slice.eligibleRounds : null;
+  $("#w-kpis").innerHTML = [
+    ukpi("Observed kills", String(slice.kills), "", `${slice.killRounds} kill rounds · ${slice.openingKills} opening`, "warn"),
+    ukpi("Kill rounds", String(slice.killRounds), `/${slice.eligibleRounds}`, `${pct1(slice.eligibleRounds ? slice.killRounds / slice.eligibleRounds : null)} of eligible rounds`, ""),
+    ukpi("Damage rounds", String(slice.damageRounds), `/${slice.eligibleRounds}`, `${slice.damageEvents} damage events · ${slice.damageTotal} damage`, "cool"),
+    ukpi("Observed engagement rounds", String(slice.rounds), `/${slice.eligibleRounds}`, `${pct1(rate)} of all ${esc(sideLabel(W.side))} rounds`, "hot"),
+    ukpi("Opening kills", String(slice.openingKills), "", "first kill of the round", ""),
+    ukpi("Series", String(slice.series), "", `${esc(tn)} · ${esc(mn)}`, ""),
+  ].join("");
+  $("#w-players").innerHTML = slice.players.length
+    ? `<thead><tr><th>Player</th><th>Agent</th><th>K</th><th>K rds</th><th>Dmg rds</th><th>Eng rds</th><th>Open</th><th>Avg t</th></tr></thead><tbody>${slice.players.map((p) => `<tr><td class="pname">${esc(p.player)}</td><td><span class="agent">${esc(p.agent)}</span></td><td>${p.kills}</td><td>${p.killRounds}</td><td>${p.damageRounds}</td><td>${p.rounds}</td><td>${p.openingKills}</td><td>${p.avgTime == null ? "—" : `${p.avgTime}s`}</td></tr>`).join("")}</tbody>`
+    : `<tbody><tr><td class="pname">No player events</td></tr></tbody>`;
+  const roundsDesc = [...slice.roundsList].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
+  const maxEv = Math.max(1, ...roundsDesc.map((r) => (r.events || []).length));
+  $("#w-rounds-unit").textContent = `${roundsDesc.length} rounds · newest first`;
+  $("#w-timeline").innerHTML = roundsDesc.length ? roundsDesc.slice(0, 18).map((r) => {
+    const evs = r.events || [];
+    const k = evs.filter((e) => e.kind === "kill").length;
+    const dmgEvents = evs.filter((e) => e.kind === "damage");
+    const dmgSum = dmgEvents.reduce((s, e) => s + (e.damage || 0), 0);
+    const label = `${r.date} · ${r.series} G${r.game} R${r.round} · ${k} kill${k === 1 ? "" : "s"}${dmgEvents.length ? `, ${dmgEvents.length} damage event${dmgEvents.length === 1 ? "" : "s"} (${dmgSum})` : ""}${r.opening ? " · opening kill" : ""}`;
+    return `<div class="tl-row ${k ? "kill" : ""}" title="${esc(label)}">
+      <span>G${esc(r.game)} R${esc(r.round)}</span>
+      <span class="tl-track"><span class="tl-bar" style="width:${Math.max(6, (evs.length / maxEv) * 100)}%"></span></span>
+      <span>${k}K</span>
+    </div>`;
+  }).join("") : `<div class="fine">No recorded events.</div>`;
+  $("#w-map-title").textContent = `${wl} · ${tn} on ${mn}`;
+  $("#w-legend").innerHTML = `<span class="legend"><i style="background:#ff6d6d"></i>kill</span> <span class="legend"><i style="background:#ffb454"></i>damage</span>`;
+  $("#w-map-foot").innerHTML = `<b>${slice.rounds}</b> observed engagement rounds of <b>${slice.eligibleRounds}</b> eligible ${esc(sideLabel(W.side))} rounds (${pct1(rate)}). <b>${slice.kills}</b> kills in <b>${slice.killRounds}</b> rounds; <b>${slice.damageEvents}</b> damage events in <b>${slice.damageRounds}</b> rounds. Dots are event positions binned to 36×36 (jittered inside bin); kills and damage in the same round count once in engagement rounds.`;
+  drawWeaponMap(slice);
+  W_ROUND_MAP = new Map();
+  $("#w-rounds-title").textContent = `${roundsDesc.length} round${roundsDesc.length === 1 ? "" : "s"} match · newest first`;
+  $("#w-rounds-list").innerHTML = roundsDesc.map((r) => {
+    W_ROUND_MAP.set(r.id, r);
+    const evs = r.events || [];
+    const k = evs.filter((e) => e.kind === "kill").length;
+    const dmgEvents = evs.filter((e) => e.kind === "damage");
+    const dmgSum = dmgEvents.reduce((s, e) => s + (e.damage || 0), 0);
+    const times = evs.map((e) => e.time).filter((x) => x != null);
+    const t0 = times.length ? `${Math.min(...times).toFixed(1)}s` : "—";
+    const players = [...new Set(evs.map((e) => e.player))];
+    const detail = `${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""} · ${dmgEvents.length} dmg events (${dmgSum}) · ${esc(players.join(", "))} · first ${esc(t0)}`;
+    return roundCardHtml(r, detail, "data-w-add", r.id, "wcard");
+  }).join("");
+  $("#w-queue-all").disabled = !slice.roundsList.length;
+  $("#w-queue-visible").disabled = !slice.roundsList.length;
+  window.__wFilterLine = filterLine;
+  window.__wReasonBase = `Weapon usage · ${wl} · ${tn} on ${mn} · ${sideLabel(W.side)}`;
+}
+function addCurrentWeaponRounds() {
+  if (!TACTICS || !W_ROUND_MAP.size) return;
+  let n = 0;
+  for (const r of W_ROUND_MAP.values()) {
+    const evs = r.events || [];
+    const k = evs.filter((e) => e.kind === "kill").length;
+    const dEvs = evs.filter((e) => e.kind === "damage");
+    const dmgSum = dEvs.reduce((s, e) => s + (e.damage || 0), 0);
+    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
+    if (queueAddRound(r, "weapon", reason, { team: W.team, map: W.map, side: W.side, filter: window.__wFilterLine })) n++;
+  }
+  saveQueue();
+  toast(`${n} weapon round${n === 1 ? "" : "s"} added to review queue`);
+}
+
+/* ================= review queue view ================= */
+function renderQueueView() {
+  const empty = $("#q-empty"), list = $("#q-list");
+  if (!empty || !list) return;
+  updateQueueCount();
+  if (!QUEUE.length) { empty.hidden = false; list.innerHTML = ""; return; }
+  empty.hidden = true;
+  const badge = { utility: "Utility map", weapon: "Weapon usage", self: "Self scout", scout: "Scout brief" };
+  const sorted = [...QUEUE].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
+  const groups = new Map();
+  for (const it of sorted) {
+    const key = `${teamName(it.team || "—")} · ${mapName(it.map || "—")} · ${sideLabel(it.side || "attack")}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(it);
+  }
+  list.innerHTML = [...groups.entries()].map(([key, items]) => {
+    const seriesCount = new Set(items.map((x) => x.seriesId || x.series).filter(Boolean)).size;
+    return `<div class="q-group-head"><b>${esc(key)}</b><span>${items.length} round${items.length === 1 ? "" : "s"} · ${seriesCount} series</span></div>` + items.map((it) => `<div class="q-card kind-${esc(it.kind)}">
+    <div>
+      <div class="qc-top"><span class="q-badge">${esc(badge[it.kind] || it.kind)}</span><span class="qc-title">${esc(teamName(it.team))} · ${esc(mapName(it.map))} · ${esc(sideLabel(it.side))} · G${esc(it.game)} R${esc(it.round)}</span></div>
+      <div class="qc-meta">${esc(it.date)} · ${esc(it.series)} · ${it.won === true ? "WON" : it.won === false ? "LOST" : "—"} · ${esc(it.id)}</div>
+      ${it.title ? `<div class="qc-meta">${esc(it.title)}</div>` : ""}
+      <ul class="qc-reasons">${it.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${it.filters.length ? `<div class="qc-meta" style="margin-top:5px">Filters: ${esc(it.filters.join(" | "))}</div>` : ""}
+    </div>
+    <button type="button" class="ghost-btn danger qc-remove" data-q-remove="${esc(it.id)}">Remove</button>
+  </div>`).join("");
+  }).join("");
+}
+
+/* ================= routing, hash, controls ================= */
+function setView(view) {
+  if (!VIEWS.includes(view)) view = "scout";
+  state.view = view;
+  document.querySelectorAll("[data-view-panel]").forEach((el) => { el.hidden = el.dataset.viewPanel !== view; });
+  document.querySelectorAll("#mainnav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  if (view === "scout") render();
+  else if (view === "utility") renderUtility();
+  else if (view === "weapons") renderWeapons();
+  else if (view === "review") renderQueueView();
+  else if (view === "self") renderFinding();
+  else if (view === "methods") { renderBriefing(); renderBacktest(); }
+  updateQueueCount();
+  syncHash();
+}
 function syncHash() {
   try {
-    const q = new URLSearchParams({ team: state.team, map: state.map, side: state.side, layer: state.layer });
+    const q = new URLSearchParams();
+    q.set("view", state.view);
+    if (state.view === "scout") {
+      q.set("team", state.team); q.set("map", state.map); q.set("side", state.side); q.set("layer", state.layer);
+    } else if (state.view === "utility") {
+      q.set("u_team", U.team); q.set("u_map", U.map); q.set("u_side", U.side); q.set("u_agent", U.agent);
+      q.set("u_ability", U.ability); q.set("u_bucket", U.bucket); if (U.cell) q.set("u_cell", U.cell);
+    } else if (state.view === "weapons") {
+      q.set("w_team", W.team); q.set("w_map", W.map); q.set("w_side", W.side); q.set("w_weapon", W.weapon);
+    }
     history.replaceState(null, "", "#" + q.toString());
   } catch {}
 }
-
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
+  const v = h.get("view");
+  if (v && VIEWS.includes(v)) state.view = v;
+  if (h.get("finding") === "lotus-b") state.view = "self";
+  if (h.get("briefing")) state.view = "methods";
   if (h.get("team") && DATA.teams[h.get("team")]) state.team = h.get("team");
   if (h.get("map") && DATA.teams[state.team]?.[h.get("map")]) state.map = h.get("map");
   if (h.get("side") === "defense" || h.get("side") === "attack") state.side = h.get("side");
   if (h.get("layer") && LAYERS[state.side].some((l) => l.key === h.get("layer"))) state.layer = h.get("layer");
+  if (h.get("u_team")) U.team = h.get("u_team");
+  if (h.get("u_map")) U.map = h.get("u_map");
+  if (h.get("u_side") === "defense" || h.get("u_side") === "attack") U.side = h.get("u_side");
+  if (h.get("u_agent")) U.agent = h.get("u_agent");
+  if (h.get("u_ability")) U.ability = h.get("u_ability");
+  if (h.get("u_bucket") && ["all", "pre", "early", "mid", "late"].includes(h.get("u_bucket"))) U.bucket = h.get("u_bucket");
+  if (h.get("u_cell")) U.cell = h.get("u_cell");
+  if (h.get("w_team")) W.team = h.get("w_team");
+  if (h.get("w_map")) W.map = h.get("w_map");
+  if (h.get("w_side") === "defense" || h.get("w_side") === "attack") W.side = h.get("w_side");
+  if (h.get("w_weapon") === "operator" || h.get("w_weapon") === "odin") W.weapon = h.get("w_weapon");
+  return h;
+}
+function bindTacticsControls() {
+  // utility selects
+  const ut = $("#u-team"), um = $("#u-map"), ub = $("#u-bucket");
+  if (ut) ut.addEventListener("change", () => {
+    U.team = ut.value;
+    const maps = utilMapList(U.team);
+    if (!maps.includes(U.map)) U.map = maps.includes("lotus") ? "lotus" : maps[0];
+    if (!utilSideList(U.team, U.map).includes(U.side)) U.side = "attack";
+    U.agent = ""; U.ability = ""; U.cell = null;
+    renderUtility(); syncHash();
+  });
+  if (um) um.addEventListener("change", () => {
+    U.map = um.value;
+    if (!utilSideList(U.team, U.map).includes(U.side)) U.side = "attack";
+    U.agent = ""; U.ability = ""; U.cell = null;
+    renderUtility(); syncHash();
+  });
+  document.querySelectorAll("#u-side button").forEach((b) => b.addEventListener("click", () => {
+    U.side = b.dataset.side; U.agent = ""; U.ability = ""; U.cell = null;
+    renderUtility(); syncHash();
+  }));
+  const ua = $("#u-agent");
+  if (ua) ua.addEventListener("change", () => {
+    U.agent = ua.value; U.ability = pickAbilityForAgent(U.team, U.map, U.side, U.agent); U.cell = null;
+    renderUtility(); syncHash();
+  });
+  const uab = $("#u-ability");
+  if (uab) uab.addEventListener("change", () => { U.ability = uab.value; U.cell = null; renderUtility(); syncHash(); });
+  if (ub) ub.addEventListener("change", () => { U.bucket = ub.value; renderUtility(); syncHash(); });
+  const uheat = $("#u-heat");
+  if (uheat) uheat.addEventListener("click", (ev) => {
+    const rect = uheat.getBoundingClientRect();
+    const nx = (ev.clientX - rect.left) / rect.width, ny = (ev.clientY - rect.top) / rect.height;
+    const gridN = TACTICS.meta.grid;
+    const ix = Math.floor(nx * gridN), iy = Math.floor(ny * gridN);
+    const key = `${ix},${iy}`;
+    if (LAST_U_GRID[key]) U.cell = U.cell === key ? null : key;
+    else U.cell = null;
+    renderUtility(); syncHash();
+  });
+  const uview = $("#view-utility");
+  if (uview) uview.addEventListener("click", (ev) => {
+    const lr = ev.target.closest(".lrow");
+    if (lr) {
+      U.agent = lr.dataset.uAgent; U.ability = lr.dataset.uAbility; U.cell = null;
+      renderUtility(); syncHash(); return;
+    }
+    const clear = ev.target.closest("[data-u-cell-clear]");
+    if (clear) { U.cell = null; renderUtility(); syncHash(); return; }
+    const add = ev.target.closest("[data-u-add]");
+    if (add) {
+      const r = U_ROUND_MAP.get(add.dataset.uAdd);
+      if (!r) return;
+      const reason = `${window.__uReasonBase} · ${r.events.length} cast${r.events.length === 1 ? "" : "s"} in this round`;
+      queueAddRound(r.meta, "utility", reason, { team: U.team, map: U.map, side: U.side, filter: window.__uFilterLine });
+      saveQueue();
+      toast("Round added to review queue");
+    }
+  });
+  const uqAll = $("#u-queue-all"), uqVis = $("#u-queue-visible");
+  if (uqAll) uqAll.addEventListener("click", addCurrentUtilityRounds);
+  if (uqVis) uqVis.addEventListener("click", addCurrentUtilityRounds);
+  // weapons
+  const wt = $("#w-team"), wm = $("#w-map");
+  if (wt) wt.addEventListener("change", () => {
+    W.team = wt.value;
+    const maps = weaponMapList(W.team);
+    if (!maps.includes(W.map)) W.map = maps.includes("lotus") ? "lotus" : maps[0];
+    if (!weaponSideList(W.team, W.map).includes(W.side)) W.side = "attack";
+    const ws = weaponList(W.team, W.map, W.side);
+    if (!ws.includes(W.weapon)) W.weapon = ws[0] || "operator";
+    renderWeapons(); syncHash();
+  });
+  if (wm) wm.addEventListener("change", () => {
+    W.map = wm.value;
+    if (!weaponSideList(W.team, W.map).includes(W.side)) W.side = "attack";
+    const ws = weaponList(W.team, W.map, W.side);
+    if (!ws.includes(W.weapon)) W.weapon = ws[0] || "operator";
+    renderWeapons(); syncHash();
+  });
+  document.querySelectorAll("#w-side button").forEach((b) => b.addEventListener("click", () => {
+    W.side = b.dataset.side;
+    const ws = weaponList(W.team, W.map, W.side);
+    if (!ws.includes(W.weapon)) W.weapon = ws[0] || "operator";
+    renderWeapons(); syncHash();
+  }));
+  document.querySelectorAll("#w-weapon button").forEach((b) => b.addEventListener("click", () => {
+    W.weapon = b.dataset.weapon; renderWeapons(); syncHash();
+  }));
+  const wview = $("#view-weapons");
+  if (wview) wview.addEventListener("click", (ev) => {
+    const add = ev.target.closest("[data-w-add]");
+    if (!add) return;
+    const r = W_ROUND_MAP.get(add.dataset.wAdd);
+    if (!r) return;
+    const evs = r.events || [];
+    const k = evs.filter((e) => e.kind === "kill").length;
+    const dEvs = evs.filter((e) => e.kind === "damage");
+    const dmgSum = dEvs.reduce((s, e) => s + (e.damage || 0), 0);
+    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
+    queueAddRound(r, "weapon", reason, { team: W.team, map: W.map, side: W.side, filter: window.__wFilterLine });
+    saveQueue();
+    toast("Round added to review queue");
+  });
+  const wqAll = $("#w-queue-all"), wqVis = $("#w-queue-visible");
+  if (wqAll) wqAll.addEventListener("click", addCurrentWeaponRounds);
+  if (wqVis) wqVis.addEventListener("click", addCurrentWeaponRounds);
+  // queue actions
+  const qdl = $("#q-download");
+  if (qdl) qdl.addEventListener("click", () => { downloadText("sightline-review-queue.md", queueMarkdown()); toast("Review queue downloaded"); });
+  const qcp = $("#q-copy");
+  if (qcp) qcp.addEventListener("click", async () => { try { await navigator.clipboard.writeText(queueMarkdown()); toast("Review queue copied"); } catch { toast("Select the page text to copy"); } });
+  const qcl = $("#q-clear");
+  if (qcl) qcl.addEventListener("click", () => { if (!QUEUE.length) return; if (confirm(`Clear all ${QUEUE.length} rounds from the review queue?`)) { QUEUE = []; saveQueue(); renderQueueView(); } });
+  const qlist = $("#q-list");
+  if (qlist) qlist.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-q-remove]");
+    if (btn) removeQueueItem(btn.dataset.qRemove);
+  });
+  // nav & links
+  document.querySelectorAll("#mainnav button").forEach((btn) => btn.addEventListener("click", () => {
+    setView(btn.dataset.view);
+    if (btn.dataset.view !== "scout") window.scrollTo(0, 0);
+  }));
+  document.addEventListener("click", (ev) => {
+    const goto = ev.target.closest("[data-goto]");
+    if (goto) { setView(goto.dataset.goto); window.scrollTo(0, 0); }
+  });
+  const slink = $("#scout-utility-link");
+  if (slink) slink.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); return; }
+    if (!h.get("view") && h.get("briefing")) { setView("methods"); return; }
+    readHash();
+    setView(state.view);
+  });
 }
 
 async function init() {
@@ -957,27 +1838,34 @@ async function init() {
     BACKTEST = await (await fetch("data/backtest.json")).json().catch(() => null);
     FINDING = await (await fetch("data/site_conversion.json")).json().catch(() => null);
     BRIEFING = await (await fetch("data/findings.json")).json().catch(() => null);
+    TACTICS = await (await fetch("data/tactics.json")).json().catch(() => null);
   } catch (e) {
     document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
     return;
   }
+  QUEUE = loadQueue();
+  updateQueueCount();
   $("#scope-series").textContent = DATA.meta.series;
   $("#scope-maps").textContent = DATA.meta.maps;
   $("#scope-rounds").textContent = DATA.meta.rounds;
-  readHash();
+  const h = readHash();
   if (!DATA.teams[state.team]) state.team = "NRG";
+  if (!DATA.teams[state.team]?.[state.map]) state.map = Object.keys(DATA.teams[state.team])[0];
   populateSelects();
   populateMaps();
+  if (!LAYERS[state.side].some((l) => l.key === state.layer)) state.layer = state.side === "attack" ? "plant" : "opp_plant";
   document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
   bindControls();
   bindModal();
+  ensureUState();
+  ensureWState();
+  bindTacticsControls();
   renderFinding();
   renderBriefing();
-  render();
   renderBacktest();
-  const h = new URLSearchParams(location.hash.slice(1));
-  if (h.get("finding") === "lotus-b") openRounds("B", "all");
-  if (h.get("briefing")) { const el = $("#briefing"); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  setView(state.view);
+  if (h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); }
+  if (h.get("briefing")) { setView("methods"); const el = $("#briefing"); if (el && !el.hidden) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }
 }
 
 init().catch((err) => {

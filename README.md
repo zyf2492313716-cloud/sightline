@@ -1,119 +1,133 @@
-# Sightline — Cloud9 VALORANT Scout Desk
+# Sightline — opponent-first VALORANT scout desk
 
-Sightline turns GRID's open VALORANT event feed into one-page, copy-ready opponent scouting cards for Cloud9's VCT Americas 2025 season. Pick an opponent, a map and a side of the map, and the board shows where their plants, first bloods, deaths and utility actually land, how their rounds convert, which players take the opening duels, and what a coach should say in the timeout.
+Sightline turns GRID's open VALORANT event feed into a scouting workspace for Cloud9's VCT Americas 2025 season. It opens on the opponent, not on a research essay: pick a team, map and side, read one graded priority, inspect where that opponent casts utility, check their recorded Operator/Odin engagements, and send the rounds worth watching to a review queue that exports as Markdown.
 
-Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Macro Recon track).
+Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026**, Category 1 (VALORANT / Game Changers).
 
-Demo video (90 seconds, the Lotus B-site finding): https://youtu.be/kZsPbIfhIMM
+Earlier 90-second walkthrough (recorded before the opponent-scout rebuild): https://youtu.be/kZsPbIfhIMM
 
-![Sightline — NRG on Fracture, attack plants](docs/screenshots/attack-plants.png)
+![Sightline opponent scout — NRG on Lotus attack](docs/screenshots/opponent-scout.png)
 
-## The finding
+## What a coach gets in the first minute
 
-The landing page opens on a concrete, auditable post-plant gap rather than a generic dashboard:
+The default view is **NRG on Lotus, attack**, with the priority read already loaded:
 
-> **Lotus B-site post-plants convert 10 of 24: a 25-point gap.** Cloud9 converted **10 of 24 B-site plants (41.7%**, Wilson 95% CI 24.5–61.2%) across 13 series. On A and C combined it converted **61 of 91 (67.0%)** — **25.4 points lower on B**. Opponents converted 12 of 22 B-site plants (54.5%) in Cloud9's Lotus series.
+> **NRG plant Lotus in 27 of 30 attack rounds.** 27/30 (90.0%) vs 76/104 (73.1%) map-matched across other opponents on Lotus, +16.9 points, three series, grade B. Open the 30 rounds or add them to the review queue.
 
-Those Wilson 95% intervals are proportion intervals for a single observed rate, not intervals for the gap between two rates. The gap is checked separately with a series-cluster bootstrap.
+Around that read the same screen carries the plant heatmap with sample size and hottest cluster, attack win rate, post-plant conversion, first-blood rate, plant tempo and a short "what the tape says" panel. The point is to answer "what do we prepare for" before a coach opens a VOD.
 
-![Sightline landing page with the Lotus B-site finding](docs/screenshots/finding.png)
+Six views share one URL state and one visual language:
 
-The finding card, every count and every site card open the contributing rounds, with series, game, round, GRID round ID and the players alive at the plant. Alive counts are replayed from the round's event stream and snapshotted at the plant; the replay matches the legacy 5-minus-kills count on all 115 Cloud9 Lotus plants. The round-state check matters: B plants reached a man advantage less often (5 of 24 versus 44 of 91), and converted 4 of 5 when they did versus 40 of 44 on A + C; standardising to the pooled alive-at-plant mix narrows the gap from −25.4 to **−12.7 points** (B 53.4% versus A + C 66.0%). A series-cluster bootstrap (13 series, 2,000 resamples) gives the raw gap a 95% interval of **−45.6 to −1.5 points** and the standardised gap **−40.8 to +3.7 points**; leave-one-series-out keeps both gaps negative (−31.1 to −19.4 raw, −18.1 to −6.4 standardised). The residual is therefore fragile: it points to the even-player cell (B 4/14 versus A + C 15/23) as a review target, not an established effect. Economy, utility, positions and opponent quality are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
+| View | What it answers | Honest limit on the screen |
+|---|---|---|
+| **Opponent scout** | Plant/first-blood/death/utility heatmaps, tempo, conversion, player table, one graded priority per slice | Grades and sample counts are shown with every read; no grade A exists in this observational scan |
+| **Utility map** | Where an opponent's agent casts each ability, by map, side, agent, ability, time bucket and map cell | Marks are the **caster's position at activation**, not the deployed object's landing point |
+| **Weapon usage** | Recorded Operator/Odin kills and damage by opponent, map, side, player, agent and round | The feed has no buy-phase inventory; rates are observed engagements over all eligible rounds, not purchases or holds |
+| **Review queue** | Rounds collected from utility, weapon, self-scout and brief views; grouped by opponent/map/side; Markdown export | Deduplicated by round id while keeping every reason and filter that matched; limits travel with the export |
+| **Self scout** | Cloud9's Lotus B post-plant finding and the 10 lost even-player B rounds as a review target | Exploratory; cluster bootstrap crosses zero after standardisation; not causal |
+| **Methods** | Coordinate and denominator rules, evidence grades, findings scan coverage, holdout backtest links | States what the feed cannot support |
 
-### Review queue from the even-player cell
+## Utility map
 
-The finding page turns the fragile even-player cell into a concrete review queue. Cloud9 won 4 of 14 even-player B plants (28.6%) versus 15 of 23 on A + C (65.2%), a 36.6-point gap. The queue lists the 10 lost even-player B rounds with date, opponent, map game and round, the players alive at the plant, first-blood side and plant coordinates. It states one testable hypothesis (the first post-plant duel is lost without an immediate trade or post-plant utility fails to break the default retake pair), five questions a coach can answer from the VOD, and the sample limits. A button downloads or copies the sheet as Markdown (`sightline-lotus-b-review-sheet.md`). The hypothesis is a prompt for review, not a causal claim. `pipeline/test_findings.py` asserts the 14 even-player B rounds, 4 wins and 10 losses, the A + C comparison and the review-sheet controls.
+`pipeline/tactics.py` joins GRID's ability supplements to rounds by game and timestamp. It parses **33,144 casts** into **1,628 utility slices** across team, map, side, agent and ability for **965 rounds** and **10 maps** in the 19 Cloud9 series.
 
-![Sightline even-player Lotus B review queue with downloadable review sheet](docs/screenshots/review-queue.png)
+- Default preference is placeable utility (Trapwire, Alarm Bot, Nanoswarm, Turret, Shear, Razorvine, Trademark, Boom Bot, Cyber Cage), then recon, smokes, flashes, stall and other.
+- Filters: opponent, map, side, agent, ability and time bucket (before barrier, 0–30s, 30–60s, 60s+). Clicking any bin on the map narrows the round list to that cell.
+- Counts: total casts, rounds with at least one cast, **eligible rounds** (rounds where that agent was on the roster for that team/map/side), series, player breakdown, ability leaderboard and a round-level event list.
+- Repeated casts in a round increase the cast count but count **once** toward round frequency. The round percentage denominator is eligible agent-rounds, not all team rounds.
+- Coordinates are the caster's world position at activation, transformed with Riot's published per-map transform and binned to 36 × 36. The screen says **cast origins, not landing points** because the feed does not contain the deployed object's position.
+- 158 supplement rows were skipped for missing timestamp, game, round, player or usable coordinate; they are not redistributed.
 
-## The opponent brief
+Method and limits: [docs/tactics.md](docs/tactics.md).
 
-Below the Lotus finding, a small findings engine scans every opponent-map sample and ranks eligible tendencies against a **map-matched baseline** — other opponents on the same map and side/metric, which must also clear the sample rules (`pipeline/opponent_findings.py`, `web/data/findings.json`). The all-map pooled rate is kept only as an auxiliary column. It evaluates 190 team-map-metric comparisons across 38 opponent-map samples; 17 pass the sample rules (at least 20 rounds, or 15 opponent plants for retake rate, and at least 2 series for both the observed sample and its map-matched comparator). Only 5 of the 38 samples yield any eligible comparison; the other 33, and 173 comparisons that miss a threshold, stay listed in `findings.json` under `coverage` and in [docs/validation.md](docs/validation.md).
+![Sightline utility map — cast origins](docs/screenshots/utility-map.png)
 
-> **NRG plant Lotus in 27 of 30 attack rounds.** That is 90.0% versus 73.1% across 104 other opponent attack rounds on Lotus (+16.9 points), across 3 series, Wilson 95% CI 74.4–96.5%. Their post-plant conversion is ordinary (17/27, 63.0%), so the review target is pre-plant map control and retake utility, not panic about their post-plant.
+## Weapon usage
 
-The featured brief compares NRG's 27/30 (90.0%) Lotus attack plant rate with **76/104 (73.1%)** from other opponents on Lotus (+16.9 points; the all-map pooled rate, 303/457 = 66.3%, is shown only as an auxiliary column). The next three eligible rows are MIBR's 6/22 Lotus attack win rate (27.3% vs 58.0% map-matched, −30.8 points), MIBR's 12/22 Lotus attack plant rate (54.5% vs 81.2%, −26.7 points) and MIBR's 15/24 Pearl attack win rate (62.5% vs 41.7%, +20.8 points). One explicitly inconclusive row (Evil Geniuses on Fracture, 5/8 retakes in one series) is marked monitor-only and is **not** counted as eligible; its map-matched baseline is 2/16 across 2 series, meeting the same 15-plant/2-series comparator floor. Each of the five displayed rows carries an evidence grade (B, C, C, C, D) with the checks behind it: series count, denominator rounds, leave-one-series-out sign stability and whether the Wilson interval for the observed rate clears the map-matched baseline rate. That Wilson 95% interval is a proportion interval for the observed rate, not an interval for the difference against the baseline; the grade is a transparent screening rule, not a significance test. Only the featured NRG row reaches grade B; nothing in this observational scan reaches grade A. Because 190 comparisons were scanned without a multiplicity correction, every row is an exploratory review target, not a confirmatory finding. Every eligible row opens its contributing rounds with series, game, round and GRID round ID, filterable to the numerator or denominator slice. The featured brief also has a shareable link (`#briefing=nrg-lotus`).
+The view is named **Weapon usage**, not a purchase tracker. It reads recorded Operator and Odin kills from `player-killed-player` and damage from `player-damaged-player` across **44 team-map-side slices**. It reports:
 
-![Sightline opponent brief with ranked opponent-specific findings](docs/screenshots/opponent-brief.png)
+- observed kills, kill rounds, damage events, damage rounds, observed engagement rounds, eligible rounds, series, opening kills and a player/agent table with average event time;
+- event locations binned to 36 × 36, a per-round kill timeline and the contributing rounds with add-to-review buttons.
 
-![Plant coordinates overlaid on Riot map radars across all 10 maps](docs/screenshots/radar-validation.png)
+`rounds` is the union of kill rounds and damage rounds, so a kill and its damage in the same round count once. Every rate divides by **all eligible rounds on that team, map and side**, not by rounds where the weapon was held. The feed has no buy-phase inventory, so zero observed engagements never means "zero purchases". In the sample there are 118 recorded Operator kills and 36 recorded Odin kills; for example, NRG's Lotus attack Odin row shows 11 kills in 5 kill rounds and 7 observed engagement rounds out of 30 eligible attack rounds, all by brawk on Vyse.
 
-## What it does
+![Sightline weapon usage — observed Operator engagements](docs/screenshots/weapon-usage.png)
 
-- **9 opponents, 10 maps, 965 rounds** parsed from 19 Cloud9 VCT Americas 2025 series in the GRID starter repo (962 opponent-side rounds are usable by the findings scan; 3 lack a recorded winner or usable side row).
-- **Map-space heatmaps** on official VALORANT radar art: 36 × 36 bins for plants, opening kills, deaths and ability casts, split by attack and defense. Positions use Riot's published per-map transform (the axes are swapped: radar horizontal comes from world y, radar vertical from world x), so plants land on the A and B sites and opening duels land on the map's contact lanes.
-- **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo measured from barrier drop after the buy phase, post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
-- **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
-- **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open. Each gap shows the actual counts and a Wilson 95% interval; small samples and overlapping intervals are labelled as prompts, not findings.
-- **Site-level post-plant finding**: plant coordinates are assigned to Lotus A/B/C centres; counts, Wilson 95% intervals, event-replayed alive-at-plant strata, direct standardisation, series-cluster bootstrap and leave-one-series-out checks are published in `web/data/site_conversion.json` and rendered on the landing page.
-- **Opponent findings engine**: scans opponent-map samples across five metrics, applies the same metric-specific denominator and series floors to both the observed sample and its map-matched comparator (other opponents on the same map), ranks by gap × sample factor and publishes the round IDs. The all-map pooled rate is an auxiliary column only. The featured row needs at least three series; low-sample rows are labelled low-confidence or inconclusive and never counted as eligible, and a monitor row is shown only when its comparator clears that same floor. Each shown row is graded B/C/D with explicit checks, and the scan never awards grade A because it has no held-out or pre-registered test. 190 comparisons were scanned without a multiplicity correction.
-- **Holdout backtest**: a chronological future-series test checks whether a team's earlier plant rate predicts its next series better than the league baseline. Attack plant rate beat the baseline (MAE 10.6 vs 14.8 points, better on 29/37 predictions; paired series-cluster bootstrap MAE difference −4.2 points, 95% CI −5.8 to −2.8, 10,000 resamples over 17 series clusters); attack win rate (+0.4%, MAE difference −0.1 points, 95% CI −1.4 to +1.7) and defense (−9.9%, MAE 22.2 vs 20.2, difference +2.0 points, 95% CI +0.9 to +3.1) did not clear a paired improvement. The app therefore treats plant-rate gaps as a soft prior, not a prediction. The method and examples are in the coach panel, `docs/validation.md` and `web/data/backtest.json`.
-- **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
-- **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card. `#finding=lotus-b` opens the B-site contributing rounds directly.
+## Opponent brief and review queue
 
-![Sightline — NRG on Fracture, defense deaths](docs/screenshots/defense-deaths.png)
+The findings engine (`pipeline/opponent_findings.py`) scans 190 team-map-metric comparisons across 38 opponent-map samples and applies the same sample floors to the observed sample and its map-matched comparator (other opponents on the same map and side/metric). 17 comparisons pass; 5 samples yield an eligible row; nothing reaches grade A because the scan has no held-out or pre-registered test and no multiplicity correction. The featured row is NRG Lotus attack plant rate (27/30 vs 76/104, +16.9 points, grade B). The next rows are MIBR Lotus attack win rate (6/22, −30.8 points, C), MIBR Lotus attack plant rate (12/22, −26.7, C), MIBR Pearl attack win rate (15/24, +20.8, C) and one monitor-only Evil Geniuses Fracture retake row (5/8, grade D, not counted as eligible).
 
-![Sightline — Coach's next move practice panel](docs/screenshots/coach-next-move.png)
+Every utility slice, weapon slice and scout brief can add its rounds to the review queue. The queue deduplicates by round id, merges every reason and filter that matched, groups rounds by team/map/side, survives reload in `localStorage`, and exports Markdown with coverage, date range, series counts, filters and the limits above. The self-scout view adds the 10 lost even-player Lotus B rounds from the exploratory finding.
+
+![Sightline review queue grouped by opponent, map and side](docs/screenshots/review-queue-workflow.png)
+
+## Self scout and methods
+
+The self-scout finding is still available, below the opponent workflow instead of in front of it. Cloud9 converted 10 of 24 Lotus B post-plants (41.7%) versus 61 of 91 on A + C (67.0%). At the plant, B reached a man advantage less often (5/24 vs 44/91); direct standardisation narrows the raw 25.4-point gap to 12.7 points, and the series-cluster bootstrap interval for the standardised gap crosses zero. The even-player cell (4/14 vs 15/23) is presented as a review target with 10 lost rounds and a testable hypothesis, not a causal claim. Full numbers and checks live in [docs/validation.md](docs/validation.md) and `web/data/site_conversion.json`.
+
+The Methods view explains the coordinate rules, denominator rules, evidence grades, scan coverage and holdout check. The chronological holdout only supports attack plant rate: MAE 10.6 vs 14.8 points, paired cluster bootstrap difference −4.2 points (95% CI −5.8 to −2.8); attack win rate and defense did not clear the baseline.
 
 ## Data and methodology
 
-- Source: `cloud9esports/stl-hackathon-2026-grid-starter` (GRID open data from the hackathon). Cloud9's 19 series in `val/series.csv` were filtered to Cloud9 matches, 965 rounds across ten maps.
-- Raw `events_*.jsonl.zst` and ability supplements are **never committed** to this repo; `pipeline/build_scout.py` reads them from a local `grid-data` clone and writes only aggregates (`web/data/scout.json`, ~360 KB).
-- Coordinates: event positions are converted with the `xMultiplier`, `yMultiplier`, `xScalarToAdd` and `yScalarToAdd` fields published per map by `valorant-api.com`, using the swapped-axis form `u = y * xMultiplier + xScalarToAdd`, `v = x * yMultiplier + yScalarToAdd`, then binned into a 36 × 36 grid. The earlier build mapped the `game-started-round` bounds min/max straight into the PNG bounding box; that put Fracture plants at the top spawn instead of the two sites, and was replaced after visual verification on 2026-12-31. Map names with no data are dropped; `MIBR (1)` is a GRID team-name variant of MIBR.
-- Timing: plant and first-blood times are seconds after `round-ended-freezetime` (barrier drop, after the buy phase), not from round start. This matters because a 105-second freeze-time timestamp is roughly a 75-second in-round plant.
-- Holdout backtest: `pipeline/backtest.py` walks the 19 series in date order. After a team-map has at least 8 earlier attack rounds, it predicts the next series' attack plant rate by shrinking the team's prior toward the earlier league rate on that map (k=20 attack rounds; Beta(25,25) league prior), then compares against always predicting the league rate. Results: 37 attack predictions; attack plant rate MAE 10.6 vs 14.8 points (better on 29/37); attack round win rate 17.1 vs 17.1 (better on 19/37); defense round win rate 22.2 vs 20.2 for the baseline (better on 9/42). A paired cluster bootstrap resampling the 17 series clusters (10,000 draws, seed 20261231) gives model-minus-baseline MAE differences of −4.2 points (95% CI −5.8 to −2.8; model better in 100% of draws) for attack plant rate, −0.1 points (−1.4 to +1.7; 53.8%) for attack round win rate, and +2.0 points (+0.9 to +3.1; 0.0%) for defense round win rate. Only plant rate is presented as a soft prior.
-- Utility: cast positions come from `player-used-ability` events in the main feed, with supplementary ability events merged where available.
-- Radars and data: Riot's public VALORANT map art via `valorant-api.com` (map metadata also supplies the coordinate transform); event data from GRID via the `cloud9esports/stl-hackathon-2026-grid-starter` repository. Raw GRID events are not redistributed.
+- **Source:** `cloud9esports/stl-hackathon-2026-grid-starter` (GRID open data from the hackathon). Cloud9's 19 series in `val/series.csv` were filtered to Cloud9 matches: 965 rounds across ten maps.
+- **Raw data stays out of the repo.** `web/data/scout.json` holds aggregate counts and 36 × 36 bins; `web/data/tactics.json` holds aggregate utility/weapon slices and round-level event summaries (~8.2 MB, ~0.54 MB gzipped). Raw events and supplements are never committed.
+- **Coordinates:** `u = world_y * xMultiplier + xScalarToAdd`, `v = world_x * yMultiplier + yScalarToAdd` from `valorant-api.com` map metadata, then binned to 36 × 36. All 677 plant positions were overlaid on the ten radar images in `docs/validation.md`; Fracture has a separate mirror check.
+- **Timing:** seconds after `round-ended-freezetime` (barrier drop, after the buy phase). Negative times appear in a small number of supplement rows and are labelled "before barrier" rather than clipped.
+- **Ability groups:** placeable, recon, smokes, flashes, stall, other. Ability ids come from GRID; labels are mapped in `pipeline/tactics.py`.
+- **Weapons:** Operator and Odin only, from recorded kills and damage. No inventory or purchase inference.
+- **Radars and data:** Riot public VALORANT map art via `valorant-api.com`; event data from GRID via the Cloud9 starter repository.
 
 ## Run it locally
 
 ```bash
-# 1. rebuild the aggregate data from a local grid-data clone (needs zstandard, Pillow)
+# 1. scout desk aggregates (needs zstandard, Pillow)
 python3 pipeline/build_scout.py
 
-# 2. rebuild the Lotus site finding, event-replay audit, bootstrap and sensitivity checks
+# 2. Lotus site finding, replay audit, bootstrap and sensitivity checks
 STL_DATA_DIR=../grid-data python3 pipeline/site_conversion.py
 
-# 3. rebuild the chronological holdout backtest
+# 3. chronological holdout backtest
 STL_DATA_DIR=../grid-data python3 pipeline/backtest.py
 
-# 4. rebuild the opponent findings engine
+# 4. opponent brief scan
 STL_DATA_DIR=../grid-data python3 pipeline/opponent_findings.py
 
-# 5. serve the static site
+# 5. utility cast-origin and weapon-engagement slices
+STL_DATA_DIR=../grid-data python3 pipeline/tactics.py
+
+# 6. serve the static site
 python3 -m http.server 8100 --directory web
 # open http://127.0.0.1:8100
 ```
 
-The pipeline expects the GRID data clone at `../grid-data` relative to the repo root (override with `STL_DATA_DIR` if needed). The deployed site is static and needs no server runtime.
+The pipeline expects the GRID data clone at `../grid-data` relative to the repo root (override with `STL_DATA_DIR`). The deployed site is static.
 
 ## Stack
 
 - **Data pipeline:** Python 3 (zstandard, Pillow), no framework.
-- **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D heatmaps; no build step, no client-side dependencies or trackers.
-- **JetBrains:** the web app was first inspected with JetBrains IntelliJ IDEA Community Edition 2025.3 (`docs/jetbrains-workflow.md`, `docs/jetbrains-inspection-profile.xml`). On 2026-12-31 the opponent-findings review was done in IntelliJ IDEA 2026.3.2 with JetBrains Air in IDEs and Junie Lite; the prompts, transcript, screenshots and verified two-line monitor fix are documented in [`AI_SHOWCASE.md`](AI_SHOWCASE.md) and the walkthrough is at https://youtu.be/wXvDvVN1RE4.
+- **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D; no build step, no client-side dependencies or trackers. Six views share URL-hash state; opening a utility slice, weapon slice or brief restores the filters.
+- **JetBrains:** IntelliJ IDEA 2026.3.2 with JetBrains Air in IDEs and Junie Lite (free tier) was used for a real review session that found stale claims and a monitor-comparator bug in `pipeline/opponent_findings.py`, adding a two-line comparator floor gate. Evidence, prompts, transcript, screenshots and before/after data are in [`AI_SHOWCASE.md`](AI_SHOWCASE.md); earlier inspection notes are in `docs/jetbrains-workflow.md`.
 
 ## Repository layout
 
 ```
-pipeline/build_scout.py     # GRID -> 36x36 aggregates -> web/data/scout.json
-pipeline/site_conversion.py  # Lotus site split, Wilson intervals -> web/data/site_conversion.json
+pipeline/build_scout.py       # GRID -> 36x36 scout aggregates -> web/data/scout.json
+pipeline/site_conversion.py   # Lotus site split, Wilson intervals -> web/data/site_conversion.json
 pipeline/opponent_findings.py # opponent-map scan, ranking -> web/data/findings.json
-pipeline/test_findings.py   # regression checks for findings JSON, docs and comparator floors
-pipeline/backtest.py        # chronological holdout check -> web/data/backtest.json
-pipeline/val_maps_cache.json# map metadata cache
-web/index.html              # the scout desk
-web/styles.css              # dark tactical theme
-web/app.js                  # view state, heatmap, scout reads, brief
-web/data/scout.json         # aggregated counts only (no raw events)
-web/data/findings.json      # ranked opponent briefs with contributing round rows
-web/data/backtest.json      # holdout results and public examples
-web/img/maps/*.png          # VALORANT radar art
-docs/screenshots/           # README + Devpost screenshots
-docs/validation.md          # finding, radar check, backtest, terms and limits
-docs/jetbrains-workflow.md  # JetBrains tool usage (2025.3 inspections + current workflow)
-docs/jetbrains/             # Air + Junie session prompt log and raw transcript
-AI_SHOWCASE.md              # Best AI-Powered Workflow Story evidence
+pipeline/backtest.py          # chronological holdout check -> web/data/backtest.json
+pipeline/tactics.py           # utility cast origins, weapon engagements -> web/data/tactics.json
+pipeline/test_findings.py     # regression checks for findings JSON, docs and comparator floors
+web/index.html                # six-view scout workspace
+web/styles.css                # dark tactical theme
+web/app.js                    # state, routing, heatmaps, utility/weapon/review views
+web/data/*.json               # aggregates only (no raw events)
+web/img/maps/*.png            # VALORANT radar art
+docs/tactics.md               # utility/weapon definitions and limits
+docs/validation.md            # finding, radar check, backtest, terms and limits
+docs/screenshots/             # README + Devpost screenshots
+docs/jetbrains-workflow.md    # JetBrains tool usage
+docs/jetbrains/               # Air + Junie session prompt log and raw transcript
+AI_SHOWCASE.md                # Best AI-Powered Workflow Story evidence
 ```
 
 ## License
