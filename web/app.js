@@ -902,6 +902,7 @@ function renderFinding() {
     </div>
     <div class="finding-links">
       <button type="button" data-open-site="B">View all ${h.planted} B-site rounds →</button>
+      <button type="button" data-open-lost="B">Review all ${lost} lost B-site rounds →</button>
       <button type="button" id="finding-share">Copy link to this finding</button>
       <span class="spacer"></span>
       <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/docs/validation.md" target="_blank" rel="noopener">Validation &amp; method</a>
@@ -911,6 +912,7 @@ function renderFinding() {
       <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Round state:</b> alive players are replayed from the event stream (kills, self/team kills, revives, reversals) and snapshotted at the plant, then stratified into man advantage, even and behind and standardised to the pooled mix. <b>Sensitivity:</b> 2,000 series-cluster bootstrap resamples and leave-one-series-out recomputation. <b>Not controlled:</b> economy, utility, post-plant positions and map side interactions. Full radar check, round-state table, bootstrap, sensitivity, backtest and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-site]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openSite, "all")));
+  el.querySelectorAll("[data-open-lost]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openLost, "lost")));
   bindTacticalReview();
   const share = $("#finding-share");
   if (share) share.addEventListener("click", async () => {
@@ -1575,11 +1577,13 @@ function renderUtility() {
     <p><b>${filtered.casts}</b> casts across <b>${rounds.length}</b> rounds; <b>${eligible}</b> eligible ${esc(ag)} ${esc(sideLabel(U.side))} rounds in this slice; <b>${seriesCount}</b> series present${U.cell ? " after the cell filter" : ""}.</p>
     <p>Cast origin is where the caster stood at activation, not where the object landed. Casting more often is not evidence that an ability worked.</p>`;
   // map & foot
+  const topEntry = Object.entries(filtered.grid).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0];
   const footBin = U.cell && filtered.grid[U.cell]
     ? `Selected bin: <b>${filtered.grid[U.cell]} casts in ${rounds.length} round${rounds.length === 1 ? "" : "s"}</b>.`
     : `Top bin: <b>${entriesTopText(filtered.grid, filtered.casts)}</b>.`;
+  const topBtn = !U.cell && topEntry ? ` <button type="button" class="map-top-btn" data-u-top-cell="${esc(topEntry[0])}">Select top bin ${esc(topEntry[0])}</button>` : "";
   $("#u-map-foot").innerHTML = filtered.casts
-    ? `<b>${filtered.casts}</b> casts in <b>${rounds.length}</b> rounds plotted as cast origins (36×36 bins, dots jittered inside their bin). ${footBin} Click a bin to narrow the rounds.`
+    ? `<b>${filtered.casts}</b> casts in <b>${rounds.length}</b> rounds plotted as cast origins (36×36 bins, dots jittered inside their bin). ${footBin}${topBtn} Click a bin to narrow the rounds.`
     : `No casts match these filters. Try another ability, agent or time bucket.`;
   drawUtilityMap(filtered, filtered.grid);
   // round cards
@@ -1979,6 +1983,8 @@ function bindTacticsControls() {
     }
     const clear = ev.target.closest("[data-u-cell-clear]");
     if (clear) { U.cell = null; renderUtility(); syncHash(); return; }
+    const topCell = ev.target.closest("[data-u-top-cell]");
+    if (topCell) { U.cell = topCell.dataset.uTopCell; renderUtility(); syncHash(); return; }
     const add = ev.target.closest("[data-u-add]");
     if (add) {
       const r = U_ROUND_MAP.get(add.dataset.uAdd);

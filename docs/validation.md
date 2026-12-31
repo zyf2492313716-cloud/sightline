@@ -243,7 +243,7 @@ Or against the deployed Pages build:
 SIGHTLINE_BASE_URL=https://zyf2492313716-cloud.github.io/sightline/web/ python3 pipeline/test_coach_flow.py
 ```
 
-Both runs passed on 2026-12-31 after the R9 revision, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
+Both runs passed on 2026-12-31 after the R13 revision, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
 
 - default brief: NRG on Lotus 27 of 30 attack rounds; priority button reads `Add all 30 rounds to review`; both review prompts are visible at 1440×900; personnel totals are labelled across both sides with `65 map rounds`;
 - open-30 modal lists 30 rows; adding all 30 writes 30 unique queue rows;
@@ -255,13 +255,16 @@ Both runs passed on 2026-12-31 after the R9 revision, in headless Google Chrome 
 - self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
 - default-scout worked example: the NRG on Lotus attack card shows `Worked example: 5 defensive rounds`, the R11 3v1 line and `not an automatic recommendation`; its `Open the 5-round queue` link equals the generated queue token and opens the five-round queue in a fresh context;
 - weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
-- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order matched pair A (5v4), matched pair B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order comparison A (5v4), comparison B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
 - mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
 - no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
 
+
+Separate Playwright checks on the R13 build verified the R10–R13 hardening beyond the coach-flow test: optional data failures degrade independently; switching team keeps the selected defense side; `#finding=lotus-b` stays open across a reload with focus on the close button; the modal traps Tab, closes on Escape and clears body overflow; a `hashchange` updates the team, map and side controls; a second utility add reports `No new rounds added · all 22 matching rounds already in queue`; `Select top bin 23,24` sets the cell filter; and `Review all 14 lost B-site rounds →` opens the LOST modal with the add-all-14 action.
+
 `pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if the Markdown, queue JSON, `web/worked-case.js` entry data or the short `web/worked-review.html` redirect drifts. The five queued rounds follow stated pick rules, not a ranked model output:
 
-- R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2). R11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); the pair matches site, game and lead size, not total alive or economy.
+- R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2). R11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); the comparison matches site, game and lead size, not total alive or economy.
 - R15: the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A), from the 2025-08-30 game.
 - R6 and R9: two of the three no-plant rounds and the two in the 2025-01-18 game, one Cloud9 win and one loss. The third, 2025-03-21 G1 R18, was a loss and is not queued.
 
@@ -271,10 +274,27 @@ Final 2026-12-31 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_case.py
 
 | File | SHA-256 |
 |---|---|
-| `docs/examples/nrg-lotus-defensive-review.md` | `358114a696bf41821ff3cd21da85ec8f4ba9311438ed96d2a8785a197cf9467a` |
-| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `860b3ee1b6ee1ea67934bceff80ceef06f3ad065b7bbeec2857e9d56d56032b2` |
-| `web/worked-case.js` | `65e3ca47bc0aa0f3b6c427eb39fb178c82f2be9b670c36cc45919f3288dedac5` |
-| `web/worked-review.html` | `f69b850cc4bfd012e80cb9ebe16d006971405ab089f3f44cb90162e1b3516662` |
-| `pipeline/nrg_lotus_case.py` | `dbcc0f837b0babf78b8fc0b32124e5cd162468db7e8e3c77df0643230e246454` |
+| `docs/examples/nrg-lotus-defensive-review.md` | `d78e178e3377e9204df7e78091b1fb343d0c18b17ef86eeeed57d813349a572f` |
+| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `054ce1b7afc0d9e8cdf46f777bafe6eef22f93db762451ec00e498511ddbc0bc` |
+| `web/worked-case.js` | `dce635dca319f7720efb9169c519ff67ebce5cd845ad8d8e41fe9bc33ee87df3` |
+| `web/worked-review.html` | `a2271fcafc6da85748c1aada62d7c30972a798fcdfd770f8212ba5050954eca9` |
+| `pipeline/nrg_lotus_case.py` | `e683539afd6314880e68058588d313077be4822df50b4706db7409690e0b876b` |
 
 The defensive review states counts and feed-recorded event times only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, the observed player-count and site splits, and the five queued timelines. It makes no causal claim, does not estimate time saved and has not been validated by a coach.
+
+
+## Model-run usability check (non-human)
+
+On 2026-12-31, after no human coach was available, an external general model (StepFun `step-5`) role-played a Cloud9 analyst in a fresh headless Chrome profile against the live app. The harness sent the model only visible page text and a numbered list of visible controls, then executed the action the model returned (click, select, fill, press or finish). It did not expose source code, expected answers or hidden state. This was a model rollout and usability smoke test, not a human coach study, not a timed baseline and not validation from Cloud9 or any analyst.
+
+The valid run (`step5_run3`) completed all five tasks in 23 actions:
+
+- found the NRG Lotus attack plant comparison (27/30, 90.0% vs 76/104, 73.1%, grade B) and described it as a direction for review, not a proven exploit;
+- isolated the four Vyse Razorvine rounds in cell (23, 24);
+- added the four overlapping rounds and observed the queue merge them (30 unique rounds, 34 reasons kept);
+- added all 14 lost B-site post-plants through the Self scout LOST modal and six Evil Geniuses Icebox defensive Operator rounds, ending with 50 unique rounds;
+- downloaded a 17,837-byte Markdown review sheet and copied a 50-round share link.
+
+The model also reported friction: the harness clicked the centre of the map canvas (an empty cell) rather than the populated cell; the distinction between the 10 even-player lost rounds and all 14 lost B rounds was not obvious; cast origins are not landing points; observed Operator engagements are not purchases; and the sample is small and dated. The first two findings led to R11 and R13 fixes. The model could see only the toast for the copied share link and did not independently reopen the link in a new browser; the share round-trip is covered separately by `pipeline/test_review_share.py` and `pipeline/test_coach_flow.py`.
+
+A separate StepFun review of the R12 story and case raised the wording changes adopted in R13 (concrete round-state sentences instead of transitional lines such as "That changes the review question" and "the sharper split") and recommended keeping the model rollout in validation rather than the headline. Its strict grand-prize score was 33/50, down from the earlier Astra R8 score of 40/50, because it judged the missing human baseline as the dominant gap; that score is an external model opinion, not a judge result.

@@ -71,9 +71,15 @@ Every utility slice, weapon slice and scout brief can add its rounds to the revi
 
 ## Self scout and methods
 
-The self-scout finding is still available, below the opponent workflow instead of in front of it. Cloud9 converted 10 of 24 Lotus B post-plants (41.7%) versus 61 of 91 on A + C (67.0%). At the plant, B reached a man advantage less often (5/24 vs 44/91); direct standardisation narrows the raw 25.4-point gap to 12.7 points, and the series-cluster bootstrap interval for the standardised gap crosses zero. The even-player cell (4/14 vs 15/23) is presented as a review target with 10 lost rounds and a testable hypothesis, not a causal claim. Full numbers and checks live in [docs/validation.md](docs/validation.md) and `web/data/site_conversion.json`.
+The self-scout finding is still available, below the opponent workflow instead of in front of it. Cloud9 converted 10 of 24 Lotus B post-plants (41.7%) versus 61 of 91 on A + C (67.0%). At the plant, B reached a man advantage less often (5/24 vs 44/91); direct standardisation narrows the raw 25.4-point gap to 12.7 points, and the series-cluster bootstrap interval for the standardised gap crosses zero. The even-player cell (4/14 vs 15/23) is presented as a review target with 10 lost rounds and a testable hypothesis, not a causal claim. The finding also carries a direct `Review all 14 lost B-site rounds` link so the full lost-B set is one click away. Full numbers and checks live in [docs/validation.md](docs/validation.md) and `web/data/site_conversion.json`.
 
 The Methods view explains the coordinate rules, denominator rules, evidence grades, scan coverage and holdout check. The chronological holdout only supports attack plant rate: MAE 10.6 vs 14.8 points, paired cluster bootstrap difference −4.2 points (95% CI −5.8 to −2.8); attack win rate and defense did not clear the baseline.
+
+## Usability and accessibility checks
+
+The R10–R13 browser fixes cover failure isolation (a missing optional data file no longer blocks the app), state sync (switching team keeps the selected side; hash changes update the team, map and side controls), keyboard use (the utility map exposes a `Select top bin 23,24` button and arrow keys no longer skip into an empty bin), the Self scout modal (direct link to all 14 lost B-site rounds and explicit add-all action), repeated-add toasts that report zero new rounds, and modal focus handling (focus trap, return focus, Escape, body scroll lock). Findings and briefing deep links survive a reload.
+
+A non-human usability check was run on 2026-12-31: an external general model (StepFun step-5) role-played a Cloud9 analyst in a fresh browser using only visible page text and controls. It completed the five review tasks in 23 actions, built a 50-round queue, exported a 17,837-byte Markdown review sheet and copied a 50-round share link. This is a model rollout and usability smoke test, not a human coach study or validation. Details and limits are in [docs/validation.md](docs/validation.md#model-run-usability-check-non-human).
 
 ## Data and methodology
 

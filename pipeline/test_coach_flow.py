@@ -223,8 +223,8 @@ def run(base_url, shots_dir=None):
         badges = page3.locator("#q-list .q-badge").all_inner_texts()
         assert [b.upper() for b in badges] == ["DEFENSE REVIEW"] * 5, badges
         cards = page3.locator("#q-list .q-card")
-        assert "matched pair A" in cards.nth(0).inner_text(), "review order should start with matched pair A"
-        assert "matched pair B" in cards.nth(1).inner_text()
+        assert "comparison A" in cards.nth(0).inner_text(), "review order should start with comparison A"
+        assert "comparison B" in cards.nth(1).inner_text()
         assert "Behind-state example" in cards.nth(2).inner_text()
         assert "No-plant contrast" in cards.nth(3).inner_text() and "No-plant contrast" in cards.nth(4).inner_text()
         qtext = page3.text_content("#q-list").lower()
