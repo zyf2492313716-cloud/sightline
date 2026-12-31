@@ -4,8 +4,9 @@
 Reads the same GRID event feeds as build_scout.py and site_conversion.py and
 writes web/data/findings.json. This is a small, reproducible findings engine:
 it enumerates every opponent-map sample, evaluates five descriptive metrics,
-applies minimum-sample rules, compares each rate with the pooled baseline from
-all other opponent-map samples, and ranks by a transparent gap x sample factor.
+applies minimum-sample rules, compares each rate with a map-matched baseline
+(other opponents on the same map for the same side/metric), keeps the all-map
+pooled rate as an auxiliary column only, and ranks by a transparent gap x sample factor.
 
 It is exploratory. Every finding carries its numerator, denominator, series,
 comparison baseline, round IDs, a proposed review action and a falsification
@@ -156,7 +157,7 @@ def grade_evidence(obs, base, sample_rows, spec, gap):
         f"{obs['series']} series",
         f"{obs['rounds']} denominator rounds",
         f"leave-one-series-out {'keeps the sign' if sign_stable else 'changes sign'} ({loo_range[0]:+.1f} to {loo_range[1]:+.1f} pts)" if loo_range else "leave-one-series-out unavailable",
-        f"Wilson 95% CI for the observed rate {'clears' if clears else 'overlaps'} the {base['rate']*100:.1f}% pooled baseline (proportion interval, not an interval for the gap)",
+        f"Wilson 95% CI for the observed rate {'clears' if clears else 'overlaps'} the {base['rate']*100:.1f}% map-matched baseline (proportion interval, not an interval for the gap)",
     ]
     if obs["series"] >= 3 and obs["rounds"] >= 30 and sign_stable and clears:
         grade, label = "B", "Moderate descriptive evidence"
@@ -210,16 +211,28 @@ def main():
             # Baseline excludes this sample so a strong team-map does not lift its own bar.
             others = [r for key, rs in samples.items() if key != (team, map_slug) for r in rs]
             base = summarize(others, spec)
-            gap = obs["rate"] - base["rate"]
+            map_others = [r for (t, m), rs in samples.items()
+                          if m == map_slug and (t, m) != (team, map_slug) for r in rs]
+            map_base = summarize(map_others, spec)
+            # The comparator must clear the same minimum-sample bar as the observed
+            # sample; a one-series baseline is not a stable reference.
+            if map_base["rounds"] < min_n or map_base["series"] < MIN_SERIES:
+                continue
+            gap = obs["rate"] - map_base["rate"]
             # Sample-aware ranking: absolute gap in points times sqrt(n), capped so one
             # huge sample cannot dominate purely by size.
             score = abs(gap) * 100 * math.sqrt(min(obs["rounds"], 60))
             comparisons.append({
                 "team": team, "map": map_slug, "side": spec["side"], "metric": spec["key"],
                 "label": spec["label"], "what": spec["what"],
-                "observed": obs, "baseline": base, "gapPp": round(gap * 100, 1),
+                "observed": obs, "baseline": map_base,
+                "baselineScope": f"other opponents' {spec['side']} rounds on {maps[map_slug]['name']}"
+                                 if spec["key"] not in ("post_plant_win_rate", "defense_retake_rate")
+                                 else f"other opponents' qualifying {spec['side']} rounds on {maps[map_slug]['name']}",
+                "allMapsBaseline": {k: base[k] for k in ("converted", "rounds", "rate", "wilson", "series")},
+                "gapPp": round(gap * 100, 1),
                 "score": round(score, 2),
-                "evidence": grade_evidence(obs, base, rows_, spec, gap),
+                "evidence": grade_evidence(obs, map_base, rows_, spec, gap),
             })
         # Keep track of low-sample notable cases for the inconclusive row.
     comparisons.sort(key=lambda x: x["score"], reverse=True)
@@ -243,6 +256,12 @@ def main():
                 excluded_reasons[f"fewer than {min_n} {'opponent plants' if spec['key'] == 'defense_retake_rate' else 'rounds'}"] += 1
             if obs["series"] < MIN_SERIES:
                 excluded_reasons[f"fewer than {MIN_SERIES} series"] += 1
+            if obs["rounds"] >= min_n and obs["series"] >= MIN_SERIES:
+                map_others = [r for (t, m), rs in samples.items()
+                              if m == map_slug and (t, m) != (team, map_slug) for r in rs]
+                mb = summarize(map_others, spec)
+                if mb["rounds"] < min_n or mb["series"] < MIN_SERIES:
+                    excluded_reasons["map-matched baseline below minimum sample"] += 1
         coverage_rows.append({
             "team": display_team(team), "map": map_slug, "series": len(series_ids),
             "attackRounds": attack_n, "defenseRounds": defense_n, "rounds": attack_n + defense_n,
@@ -315,7 +334,7 @@ def main():
                 f"When preparing {maps[featured['map']]['name']} attack against {display_team(featured['team'])}, plan the post-plant around their retake: "
                 f"they won {featured['observed']['converted']} of {featured['observed']['rounds']} retakes "
                 f"({featured['observed']['rate']*100:.1f}%), versus {featured['baseline']['rate']*100:.1f}% "
-                f"across other opponent planted-against-defense rounds. Hold one recon/smoke or ultimate for the "
+                f"across other opponents' planted-against-defense rounds on the same map. Hold one recon/smoke or ultimate for the "
                 f"retake, plant for a crossfire instead of an early peek, and review the {featured['observed']['rounds']-featured['observed']['converted']} "
                 f"lost retakes first to see which utility they used to re-enter."
             )
@@ -334,7 +353,7 @@ def main():
             featured["recommendation"] = (
                 f"Against {display_team(featured['team'])} on {maps[featured['map']]['name']} attack, prepare for a high plant rate: "
                 f"{featured['observed']['converted']} of {featured['observed']['rounds']} rounds ({featured['observed']['rate']*100:.1f}%) "
-                f"ended in a plant versus {featured['baseline']['rate']*100:.1f}% across other opponent attack rounds. "
+                f"ended in a plant versus {featured['baseline']['rate']*100:.1f}% across other opponents' attack rounds on the same map. "
                 f"Prioritise pre-plant map control and keep retake utility rather than expecting free entry kills; review the "
                 f"{featured['observed']['rounds']-featured['observed']['converted']} no-plant rounds first, then chart the {featured['observed']['converted']} plants by site and timing "
                 f"(their post-plant conversion is {post['converted']}/{post['rounds']}, {post['rate']*100:.1f}%) to decide where to stack retakes."
@@ -351,7 +370,7 @@ def main():
             featured["recommendation"] = (
                 f"VOD-review {display_team(featured['team'])} on {maps[featured['map']]['name']} {featured['side']} first: "
                 f"{featured['observed']['converted']}/{featured['observed']['rounds']} ({featured['observed']['rate']*100:.1f}%) "
-                f"versus {featured['baseline']['rate']*100:.1f}% baseline; check the listed rounds before changing the game plan."
+                f"versus {featured['baseline']['rate']*100:.1f}% map-matched baseline; check the listed rounds before changing the game plan."
             )
             featured["limitation"] = (
                 f"{featured['observed']['rounds']} rounds across {featured['observed']['series']} series; exploratory, "
@@ -359,10 +378,11 @@ def main():
             )
         featured["rounds"] = rows_for(featured)
 
-    # Top three for display; add a low-sample monitor row without promoting it.
+    # Featured row first, then the next three eligible comparisons for display;
+    # the low-sample monitor row is stored separately and never counted as eligible.
     top = []
     seen = set()
-    for c in comparisons:
+    for c in ([featured] if featured else []) + comparisons:
         key = (c["team"], c["map"], c["metric"])
         if key in seen:
             continue
@@ -373,22 +393,22 @@ def main():
         c["tier"] = "review" if c["observed"]["series"] >= 3 else "low-confidence"
         if c["metric"] == "defense_retake_rate":
             c["note"] = (
-                f"Retake rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% baseline. "
+                f"Retake rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% map-matched baseline. "
                 f"Review the {c['observed']['rounds']-c['observed']['converted']} lost retakes first and chart utility used to re-enter."
             )
         elif c["metric"] == "attack_win_rate":
             c["note"] = (
-                f"Attack win rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% baseline. "
+                f"Attack win rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% map-matched baseline. "
                 f"Low-sample VOD-review prompt: check whether the losses cluster in one half or economy bucket."
             )
         elif c["metric"] == "attack_plant_rate":
             c["note"] = (
-                f"Plant rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% baseline. "
+                f"Plant rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% map-matched baseline. "
                 f"Chart plant site and timing across the {c['observed']['converted']} plants before adjusting the game plan."
             )
         elif c["metric"] == "defense_win_rate":
             c["note"] = (
-                f"Defense win rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% baseline. "
+                f"Defense win rate {c['observed']['rate']*100:.1f}% vs {c['baseline']['rate']*100:.1f}% map-matched baseline. "
                 f"Check the listed rounds for context before changing preparation."
             )
         top.append(c)
@@ -400,13 +420,18 @@ def main():
         spec = next(s for s in specs if s["key"] == "defense_retake_rate")
         obs = summarize(rows_, spec)
         if obs["rounds"] >= 8 and obs["series"] >= 1 and obs["rounds"] < MIN_PLANTS:
-            others = [r for key, rs in samples.items() if key != (team, map_slug) for r in rs]
+            others = [r for (t, m), rs in samples.items()
+                      if m == map_slug and (t, m) != (team, map_slug) for r in rs]
             base = summarize(others, spec)
+            if base["rounds"] < MIN_PLANTS or base["series"] < MIN_SERIES:
+                continue
             gap = (obs["rate"] - base["rate"]) * 100
             cand = {"team": display_team(team), "map": map_slug, "mapName": maps[map_slug]["name"],
                     "side": "defense", "metric": "defense_retake_rate", "label": spec["label"],
                     "observed": obs, "baseline": base, "gapPp": round(gap, 1),
-                    "tier": "inconclusive", "sampleLabel": f"{display_team(team)} on {maps[map_slug]['name']}",
+                    "tier": "inconclusive", "eligible": False,
+                    "baselineScope": f"other opponents' qualifying {spec['side']} rounds on {maps[map_slug]['name']}",
+                    "sampleLabel": f"{display_team(team)} on {maps[map_slug]['name']}",
                     "evidence": {
                         "grade": "D", "label": "Inconclusive, monitor only",
                         "reasons": [f"{obs['series']} series (below {MIN_SERIES}-series rule)", f"{obs['rounds']} opponent plants (below {MIN_PLANTS}-plant rule)"],
@@ -417,7 +442,7 @@ def main():
     if low_note:
         low_note["note"] = (
             f"{low_note['observed']['converted']}/{low_note['observed']['rounds']} retakes ({low_note['observed']['rate']*100:.1f}%) "
-            f"vs {low_note['baseline']['rate']*100:.1f}% baseline, but only {low_note['observed']['series']} series; "
+            f"vs {low_note['baseline']['rate']*100:.1f}% map-matched baseline, but only {low_note['observed']['series']} series; "
             f"below the {MIN_PLANTS}-plant threshold. Monitor, do not act yet."
         )
 
@@ -426,17 +451,26 @@ def main():
         "method": (
             f"Enumerated {len(samples)} opponent-map samples and {scanned} team-map-metric comparisons from the GRID feeds. "
             f"Eligible: at least {MIN_ROUNDS} rounds, or {MIN_PLANTS} opponent plants for retake rate, and at least {MIN_SERIES} series. "
-            "Each rate is compared with the pooled rate from all other opponent-map samples for the same metric; "
-            "ranking is |gap in points| x sqrt(min(denominator, 60)). Exploratory, descriptive, not causal."
+            "Each rate is compared with a map-matched pooled rate from other opponents on the same map and side/metric; "
+            "the all-map pooled rate is retained only as an auxiliary column. Ranking is |gap in points| x sqrt(min(denominator, 60)). "
+            "Exploratory, descriptive, not causal."
         ),
         "thresholds": {"minRounds": MIN_ROUNDS, "minPlants": MIN_PLANTS, "minSeries": MIN_SERIES},
         "evidenceScale": {
             "A": "Reserved for pre-registered or held-out validation with independent coding; not awarded by this scan.",
-            "B": "Moderate descriptive evidence: at least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, and the Wilson 95% interval for the observed rate (a proportion interval) excludes the pooled baseline rate.",
+            "B": "Moderate descriptive evidence: at least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, and the Wilson 95% interval for the observed rate (a proportion interval) excludes the map-matched baseline rate.",
             "C": "Limited descriptive evidence: passes the minimum sample rules but misses at least one Grade B check.",
             "D": "Inconclusive: below the minimum sample threshold; monitor only, do not act.",
         },
         "scanned": {"samples": len(samples), "comparisons": scanned, "eligible": len(comparisons)},
+        "selection": {
+            "unit": "opponent team x map x metric",
+            "scanned": scanned,
+            "eligible": len(comparisons),
+            "featured": "Highest-ranked eligible comparison with at least 3 series (if any); the next three eligible comparisons are shown below it.",
+            "multiplicity": "190 metric comparisons were scanned; grades are fixed screening rules, not p-values. There is no multiple-comparison correction, so every row is an exploratory review target, not a confirmatory finding.",
+            "baseline": "Map-matched pooled rate from other opponents on the same map; the map-matched baseline must also clear 20 rounds (15 opponent plants for retake rate) and 2 series. The all-map pooled rate is an auxiliary column only.",
+        },
         "coverage": coverage,
         "featured": featured,
         "top": top,

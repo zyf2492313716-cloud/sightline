@@ -121,22 +121,24 @@ Only the attack-plant-rate improvement survives the paired cluster check: its in
 
 `pipeline/opponent_findings.py` turns the same GRID rounds into a repeatable scan of opponent-map tendencies. It enumerates 38 opponent-map samples and 190 team-map-metric comparisons across five descriptive metrics: attack round win rate, attack plant rate, post-plant conversion, defense round win rate and defense retake rate. A comparison is eligible only with at least 20 rounds (or 15 opponent plants for retake rate) and at least 2 series.
 
-Each sample's rate is compared with the pooled rate from all other opponent-map samples for the same metric; ranking is `|gap in points| × sqrt(min(denominator, 60))`. Of the 190 comparisons, 20 pass the sample rules. The featured brief is the highest-ranked eligible comparison with at least three series:
+Each sample's rate is compared with a **map-matched baseline**: other opponents' qualifying rounds on the same map and side/metric, excluding the sample itself. The map-matched baseline must clear the same minimum-sample rules as the observed sample (at least 20 rounds, or 15 opponent plants for retake rate, and at least 2 series), so a one-series comparator cannot create an eligible row. The all-map pooled rate is retained only as an auxiliary column. Ranking is `|gap in points| × sqrt(min(denominator, 60))`. Of the 190 comparisons, **17 pass** the sample rules. The featured brief is the highest-ranked eligible comparison with at least three series:
 
-- **NRG on Lotus attack — plant rate 27/30 (90.0%)** vs 303/457 (66.3%) across other opponent attack rounds, +23.7 points, 3 series, Wilson 95% proportion interval 74.4–96.5%. Post-plant conversion is 17/27 (63.0%), so the note sends review to pre-plant map control and retake utility. It lists all 30 round IDs, filterable to the 27 plants and 3 no-plant rounds.
-- Other eligible signals shown: MIBR on Lotus attack win rate 6/22 (27.3%) vs 50.7% baseline (2 series); MIBR on Pearl plant rate 21/24 (87.5%) vs 66.7% baseline (2 series); Sentinels on Lotus retake rate 10/18 (55.6%) vs 31.9% baseline (2 series).
-- Inconclusive, monitor-only: G2 Esports on Abyss retake rate 8/11 (72.7%) vs 31.9% baseline, but only 1 series and below the 15-plant threshold.
+- **NRG on Lotus attack — plant rate 27/30 (90.0%)** vs **76/104 (73.1%)** from other opponents on Lotus, **+16.9 points**, 3 series, Wilson 95% proportion interval 74.4–96.5%, leave-one-series-out +11.1 to +21.4 points. The all-map pooled baseline, kept only as an auxiliary column, is 303/457 (66.3%). Post-plant conversion is 17/27 (63.0%), so the note sends review to pre-plant map control and retake utility. It lists all 30 round IDs, filterable to the 27 plants and 3 no-plant rounds.
+- Other eligible signals shown (next three by rank): MIBR on Lotus attack win rate 6/22 (27.3%) vs 65/112 (58.0%) on Lotus, −30.8 points (2 series; Wilson 13.2–48.2%; leave-one-series-out −45.5 to −22.3); MIBR on Lotus attack plant rate 12/22 (54.5%) vs 91/112 (81.2%), −26.7 points (2 series; Wilson 34.7–73.1%; leave-one-series-out −31.2 to −24.1); MIBR on Pearl attack win rate 15/24 (62.5%) vs 20/48 (41.7%) on Pearl, +20.8 points (2 series; Wilson 42.7–78.8%; leave-one-series-out +16.7 to +25.0).
+- Inconclusive, **monitor only and not eligible**: Evil Geniuses on Fracture retake rate 5/8 (62.5%) vs 2/16 (12.5%) from other opponents on Fracture. The observed sample has only 1 series and 8 opponent plants; the map-matched comparator clears the same floor with 16 plants across 2 series. Grade D rows are excluded from `eligible` counts.
 
-The Wilson intervals beside individual rates are 95% proportion intervals for those rates. They are not confidence intervals for the gap against the pooled baseline. The evidence grade uses the observed rate's interval as a transparent screening heuristic only; it is not a significance test for the difference and does not correct for multiple comparisons.
+**Selection policy and multiplicity.** The scan enumerates 38 opponent-map samples × 5 metrics = 190 comparisons with fixed thresholds and fixed ranking. No p-values are computed and no multiple-comparison correction is applied. The featured row is the highest-ranked eligible comparison with at least three series; the next three eligible comparisons are displayed, and one monitor-only row is shown separately. Because 190 comparisons were screened and only 17 passed, the rows are **exploratory review targets, not confirmatory findings**; they should be tested on future matches or treated as VOD-review prompts. The full selection policy is stored in `web/data/findings.json.selection`.
+
+The Wilson intervals beside individual rates are 95% proportion intervals for those rates. They are not confidence intervals for the gap against the map-matched baseline. The evidence grade uses the observed rate's interval as a transparent screening heuristic only; it is not a significance test for the difference and does not correct for multiple comparisons.
 
 ### Coverage and missingness
 
-All 38 opponent-map samples remain in `findings.json.coverage`, including the 32 that produce no eligible comparison. The 190 comparisons split into 20 eligible and 170 rejected: 160 fail the two-series minimum, 138 fail the 20-round minimum, and 32 fail the 15-opponent-plant minimum for retake rate (a comparison can fail more than one rule). Only 6 of the 38 samples yield at least one eligible comparison.
+All 38 opponent-map samples remain in `findings.json.coverage`, including the 33 that produce no eligible comparison. The 190 comparisons split into 17 eligible and 173 rejected: 160 fail the two-series minimum, 138 fail the 20-round minimum, 32 fail the 15-opponent-plant minimum for retake rate, and 3 fail because the map-matched baseline is below the minimum sample (a comparison can fail more than one rule). Only 5 of the 38 samples yield at least one eligible comparison.
 
 | Opponent | Maps | Series | Attack rounds | Defense rounds | Comparisons | Eligible |
 |---|---:|---:|---:|---:|---:|---:|
 | MIBR | 4 | 2 | 70 | 67 | 20 | 8 |
-| NRG | 5 | 3 | 83 | 87 | 25 | 8 |
+| NRG | 5 | 3 | 83 | 87 | 25 | 5 |
 | G2 Esports | 6 | 3 | 67 | 75 | 30 | 2 |
 | Sentinels | 6 | 3 | 76 | 76 | 30 | 2 |
 | 100 Thieves | 2 | 1 | 23 | 25 | 10 | 0 |
@@ -144,7 +146,7 @@ All 38 opponent-map samples remain in `findings.json.coverage`, including the 32
 | Evil Geniuses | 4 | 2 | 44 | 49 | 20 | 0 |
 | FURIA | 4 | 2 | 45 | 34 | 20 | 0 |
 | Leviatán Esports | 5 | 2 | 55 | 52 | 25 | 0 |
-| **Total** | **38 samples** | **19** | **487** | **475** | **190** | **20** |
+| **Total** | **38 samples** | **19** | **487** | **475** | **190** | **17** |
 
 The opponent-side table uses 962 of the 965 rounds in the 19-series slice: 3 rounds have no recorded winner or no usable side row and are dropped from the scan rather than guessed. Series counts are distinct series in which the opponent appears, so they do not sum down the column. The table is descriptive: a zero in the Eligible column means the sample is too thin for this scan's thresholds, not that the opponent has no tendency. The scan also omits economy, composition, round state, player identity and coaching context, and no map has enough opponent series for a held-out confirmation.
 
@@ -152,22 +154,22 @@ These are descriptive, exploratory review targets, not causal claims or match pr
 
 ### Evidence grades in the brief
 
-Each brief row carries an evidence grade so five signals are not read as equally strong:
+Each brief row carries an evidence grade so five displayed signals are not read as equally strong:
 
 | Grade | Rule | Rows in this scan |
 |---|---|---:|
 | A | Pre-registered or held-out validation with independent coding | 0 (reserved; not awarded by this scan) |
-| B | At least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, Wilson 95% proportion interval for the observed rate excludes the pooled baseline rate (screening check, not an interval for the gap) | 1 |
+| B | At least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, Wilson 95% proportion interval for the observed rate excludes the map-matched baseline rate (screening check, not an interval for the gap) | 1 |
 | C | Passes sample thresholds but misses at least one B check | 3 |
-| D | Below the sample threshold; monitor only | 1 |
+| D | Below the sample threshold; monitor only and not eligible | 1 |
 
-- **B — NRG Lotus attack plant rate:** 27/30 (90.0%) vs 303/457 (66.3%), +23.7 points; leave-one-series-out +17.9 to +28.1 points; Wilson 95% proportion interval 74.4–96.5% clears the 66.3% baseline rate.
-- **C — MIBR Lotus attack win rate:** 6/22 (27.3%) vs 50.7%, −23.5 points; 2 series; leave-one-series-out −38.2 to −15.0 points; the observed-rate interval clears the baseline rate, but the series count misses the B rule.
-- **C — MIBR Pearl attack plant rate:** 21/24 (87.5%) vs 66.7%, +20.8 points; 2 series; leave-one-series-out +8.3 to +33.3 points; the observed-rate interval clears the baseline rate, series count misses.
-- **C — Sentinels Lotus defense retake rate:** 10/18 (55.6%) vs 31.9%, +23.6 points; 2 series; leave-one-series-out +1.4 to +45.9 points; the observed-rate interval clears the baseline rate, series count misses.
-- **D — G2 Esports Abyss retake rate:** 8/11 (72.7%) vs 31.9%, 1 series and 11 opponent plants; shown only as monitor-only.
+- **B — NRG Lotus attack plant rate:** 27/30 (90.0%) vs 76/104 (73.1%), +16.9 points; leave-one-series-out +11.1 to +21.4 points; Wilson 95% proportion interval 74.4–96.5% clears the 73.1% map-matched baseline rate.
+- **C — MIBR Lotus attack win rate:** 6/22 (27.3%) vs 65/112 (58.0%), −30.8 points; 2 series; leave-one-series-out −45.5 to −22.3 points; the observed-rate interval clears the baseline rate, but the series count misses the B rule.
+- **C — MIBR Lotus attack plant rate:** 12/22 (54.5%) vs 91/112 (81.2%), −26.7 points; 2 series; leave-one-series-out −31.2 to −24.1 points; the observed-rate interval clears the baseline rate, series count misses.
+- **C — MIBR Pearl attack win rate:** 15/24 (62.5%) vs 20/48 (41.7%), +20.8 points; 2 series; leave-one-series-out +16.7 to +25.0 points; the observed-rate interval clears the baseline rate, series count misses.
+- **D — Evil Geniuses Fracture defense retake rate:** 5/8 (62.5%) vs 2/16 (12.5%), 1 series and 8 opponent plants; shown only as monitor-only and excluded from eligible counts. Its map-matched baseline clears the 15-plant/2-series floor.
 
-The five rows are the featured brief, the next three ranked eligible comparisons and the top monitor-only row. Only these five graded rows are published in `findings.json`; the other 16 eligible comparisons are reproducible by running the pipeline, not stored in the shipped JSON. Grade B is the ceiling here because nothing in this observational scan is a held-out or pre-registered test.
+The five displayed rows are the featured brief, the next three ranked eligible comparisons and one monitor-only row. Only these five graded rows are published in `findings.json.top` and `.inconclusive`; the other 13 eligible comparisons are reproducible by running the pipeline, not stored in the shipped JSON. Grade B is the ceiling here because nothing in this observational scan is a held-out or pre-registered test.
 
 ## Attribution and data terms
 
@@ -198,12 +200,12 @@ python pipeline/build_scout.py
 
 `site_conversion.py` writes `web/data/site_conversion.json`. It asserts the Lotus plant total against the scout output (`115` Cloud9 plants) and checks the headline counts against the per-site sums before writing, so a silent double count fails the run instead of changing the page. The other two scripts read the same 19 `val/events_*_grid.jsonl.zst` feeds and `val/series.csv`; none of them downloads data or calls a network service.
 
-**Verified environment and checksums (2026-12-31).** Python 3.13.16, zstandard 0.26.0, Pillow 13.0.0 on Windows; the scripts use only the standard library plus zstandard and Pillow. Input `series.csv` SHA-256 is `3c078d91f3c53764bb39f65a83674aa7bc14f5a4bc1dfb6e2e63df75af95ee10`; the 19 feed files total 20,204,839 bytes. After running the three commands above twice from the same inputs, every output hash matched on both runs:
+**Verified environment and checksums (2026-12-31).** Python 3.14.7, zstandard 0.26.0 on macOS; the scripts use only the standard library plus zstandard and Pillow. `site_conversion.json`, `backtest.json` and `scout.json` matched the earlier Windows Python 3.13.16 run; `findings.json` was regenerated after the map-matched baseline change and reproduced byte-for-byte on two consecutive runs. Input `series.csv` SHA-256 is `3c078d91f3c53764bb39f65a83674aa7bc14f5a4bc1dfb6e2e63df75af95ee10`; the 19 feed files total 20,204,839 bytes. Output hashes:
 
 | Output | SHA-256 |
 |---|---|
 | `web/data/site_conversion.json` | `c1c1f94174d19078009a7f244b5acdce7ecb9021dc619886069f8b1e6b95fefd` |
-| `web/data/findings.json` | `d57a7423f11aa146c653a49fba563cf962c68d5a8f3565ff6c165df817c1df08` |
+| `web/data/findings.json` | `b24352dd2d17d635b0789634257fd920488060640ac4aa3b90a2ac2c3c9a470c` |
 | `web/data/backtest.json` | `ae355a8f967899426cffcef1cb9fed206132cae831fefc1c5277ad07424d8b6e` |
 | `web/data/scout.json` (committed earlier; rebuilt by `build_scout.py`) | `e7db9e9d2a449779ad7237fcfb5c4b37c7266c5a3901e57ed99c349be086aef7` |
 
@@ -212,9 +214,10 @@ The bootstrap scripts use fixed seeds (`20261231`), so repeated runs on the same
 ## Files
 
 - `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows, and `roundState` (event-replayed alive-at-plant strata, standardised rates, series-cluster bootstrap, leave-one-series-out sensitivity, replay audit and first-kill counts).
-- `web/data/findings.json` — ranked opponent briefs with evidence grades, pooled baselines, thresholds, scan counts and contributing round rows.
+- `web/data/findings.json` — ranked opponent briefs with evidence grades, map-matched and auxiliary all-map baselines, selection policy, thresholds, scan counts and contributing round rows.
 - `docs/screenshots/opponent-brief.png` — the featured NRG Lotus opponent brief.
-- `pipeline/opponent_findings.py` — opponent-map scan, baseline comparison, ranking and JSON writer.
+- `pipeline/opponent_findings.py` — opponent-map scan, map-matched baseline comparison, ranking and JSON writer.
+- `pipeline/test_findings.py` — regression checks for the 17 eligible count, map-matched baseline scope and monitor-only exclusion (run after `opponent_findings.py`).
 - `web/data/backtest.json` — holdout targets, MAE, baseline comparisons and example predictions.
 - `docs/screenshots/radar-validation.png` — 10-map radar overlay.
 - `pipeline/site_conversion.py` — site assignment, Wilson intervals, thresholds and JSON writer.

@@ -550,7 +550,7 @@ function renderBriefing() {
   el.innerHTML = `
     <div class="finding-kicker"><span class="pulse"></span>Opponent brief · ${BRIEFING.scanned.samples} opponent-map samples scanned</div>
     <h2>${briefingTitle(f)}</h2>
-    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> across all other opponent samples for the same metric — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}; this is a proportion interval for the observed rate, not an interval for the gap.</p>
+    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> for ${esc(f.baselineScope || "other opponents on the same map")} — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}; this is a proportion interval for the observed rate, not an interval for the gap.${f.allMapsBaseline ? ` All-map pooled baseline (auxiliary, not used for the gap): ${f.allMapsBaseline.converted}/${f.allMapsBaseline.rounds} (${pct(f.allMapsBaseline.rate, 1)}).` : ""}</p>
     ${evidenceLine(f.evidence)}
     <div class="briefing-grid">
       <div>
@@ -569,13 +569,13 @@ function renderBriefing() {
       <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/opponent_findings.py" target="_blank" rel="noopener">Findings engine</a>
     </div>
     <div class="briefing-others">
-      <div class="bo-head">Other eligible signals · scanned ${BRIEFING.scanned.comparisons} comparisons, ${BRIEFING.scanned.eligible} passed sample thresholds</div>
+      <div class="bo-head">Eligible comparison rows · ${BRIEFING.scanned.eligible} of ${BRIEFING.scanned.comparisons} scanned comparisons passed all sample thresholds</div>
       ${rows}
-      ${inc ? `<div class="bo-inconclusive"><b>Inconclusive · monitor only:</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}${inc.evidence ? `<div class="bo-evidence"><b>Grade ${esc(inc.evidence.grade)} — ${esc(inc.evidence.label)}:</b> ${esc((inc.evidence.reasons || []).join("; "))}.</div>` : ""}</div>` : ""}
+      ${inc ? `<div class="bo-inconclusive"><b>Monitor only · NOT eligible · Grade ${esc(inc.evidence?.grade || "D")} (${esc(inc.evidence?.label || "Inconclusive")}):</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}${inc.evidence ? `<div class="bo-evidence">${esc((inc.evidence.reasons || []).join("; "))}.</div>` : ""}</div>` : ""}
     </div>
     <details>
       <summary>How this brief was selected</summary>
-      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Grade B needs at least 3 series, 30 denominator rounds, a leave-one-series-out gap that keeps its sign, and a Wilson 95% proportion interval for the observed rate that excludes the pooled baseline rate (a screening check, not an interval for the gap); Grade C passes thresholds but misses a B check; Grade D is below threshold. Grade A is reserved for held-out validation and is not awarded here. Full table and limits: docs/validation.md.</p>
+      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. The comparator is map-matched: other opponents on the same map and side/metric, and the comparator itself must clear the same minimum-sample bar. The all-map pooled rate is shown only as an auxiliary column. Grade B needs at least 3 series, 30 denominator rounds, a leave-one-series-out gap that keeps its sign, and a Wilson 95% proportion interval for the observed rate that excludes the map-matched baseline rate (a screening check, not an interval for the gap); Grade C passes thresholds but misses a B check; Grade D is below threshold, monitor only, and never counted in the eligible total. Grade A is reserved for held-out validation and is not awarded here. ${esc(BRIEFING.selection?.multiplicity || "")} Full table and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-briefing]").forEach((btn) => btn.addEventListener("click", () => {
     const key = btn.dataset.openBriefing;
@@ -616,7 +616,7 @@ function renderBriefingModal() {
   const o = f.observed, b = f.baseline;
   const mapName = DATA?.maps?.[f.map]?.name || f.map;
   $("#modal-title").textContent = `${f.team} on ${mapName} · ${f.label}`;
-  $("#modal-sub").textContent = `${o.converted} of ${o.rounds} (${pct(o.rate, 1)}) · baseline ${b.converted} of ${b.rounds} (${pct(b.rate, 1)}) · ${o.series} series · sorted newest first.`;
+  $("#modal-sub").textContent = `${o.converted} of ${o.rounds} (${pct(o.rate, 1)}) · map-matched baseline ${b.converted} of ${b.rounds} (${pct(b.rate, 1)}) · ${o.series} series · sorted newest first.`;
   const evEl = $("#modal-evidence");
   if (evEl) {
     if (f.evidence) { evEl.hidden = false; evEl.className = `modal-evidence ev-${f.evidence.grade}`; evEl.innerHTML = `<b>Evidence grade ${esc(f.evidence.grade)} — ${esc(f.evidence.label)}</b><span>${esc((f.evidence.reasons || []).join("; "))}</span>`; }
