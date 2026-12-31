@@ -85,7 +85,7 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 
 - **Data pipeline:** Python 3 (zstandard, Pillow), no framework.
 - **Frontend:** hand-written HTML, CSS and vanilla JavaScript with Canvas 2D heatmaps; no build step, no client-side dependencies or trackers.
-- **JetBrains:** the project was developed and inspected with JetBrains IntelliJ IDEA Community Edition 2025.3; the profile and reproducible command are in `docs/jetbrains-workflow.md` and `docs/jetbrains-inspection-profile.xml`.
+- **JetBrains:** the web app was first inspected with JetBrains IntelliJ IDEA Community Edition 2025.3 (`docs/jetbrains-workflow.md`, `docs/jetbrains-inspection-profile.xml`). On 2026-12-31 the opponent-findings review was done in IntelliJ IDEA 2026.3.2 with JetBrains Air in IDEs and Junie Lite; the prompts, transcript, screenshots and verified two-line monitor fix are documented in [`AI_SHOWCASE.md`](AI_SHOWCASE.md) and the walkthrough is at https://youtu.be/wXvDvVN1RE4.
 
 ## Repository layout
 
@@ -93,6 +93,7 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 pipeline/build_scout.py     # GRID -> 36x36 aggregates -> web/data/scout.json
 pipeline/site_conversion.py  # Lotus site split, Wilson intervals -> web/data/site_conversion.json
 pipeline/opponent_findings.py # opponent-map scan, ranking -> web/data/findings.json
+pipeline/test_findings.py   # regression checks for findings JSON, docs and comparator floors
 pipeline/backtest.py        # chronological holdout check -> web/data/backtest.json
 pipeline/val_maps_cache.json# map metadata cache
 web/index.html              # the scout desk
@@ -104,7 +105,9 @@ web/data/backtest.json      # holdout results and public examples
 web/img/maps/*.png          # VALORANT radar art
 docs/screenshots/           # README + Devpost screenshots
 docs/validation.md          # finding, radar check, backtest, terms and limits
-docs/jetbrains-workflow.md  # JetBrains tool usage
+docs/jetbrains-workflow.md  # JetBrains tool usage (2025.3 inspections + current workflow)
+docs/jetbrains/             # Air + Junie session prompt log and raw transcript
+AI_SHOWCASE.md              # Best AI-Powered Workflow Story evidence
 ```
 
 ## License

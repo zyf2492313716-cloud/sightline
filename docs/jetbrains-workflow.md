@@ -1,5 +1,22 @@
 # JetBrains tool usage
 
+## 2026-12-31: IntelliJ IDEA 2026.3.2 with JetBrains Air and Junie Lite
+
+The opponent-findings review was done in **IntelliJ IDEA 2026.3.2** (build 263.9005.84, macOS Apple silicon) using the built-in **JetBrains Air in IDEs** Agent Sessions window and **Junie Lite** on the free JetBrains Account tier. Two prompts asked Junie to review the uncommitted map-matched baseline diff in `pipeline/opponent_findings.py` read-only, then fix the stale counts, baseline gap, examples and the low-sample monitor comparator. The fix is the two-line comparator floor gate at `pipeline/opponent_findings.py:426-427`; the regenerated `web/data/findings.json` reports 17 eligible comparisons from 190 and the monitor row moved from MIBR on Abyss to Evil Geniuses on Fracture.
+
+The complete evidence is in [`AI_SHOWCASE.md`](../AI_SHOWCASE.md), with verbatim prompts and Junie results in [`docs/jetbrains/junie-session-log.md`](jetbrains/junie-session-log.md), the full raw session transcript in [`docs/jetbrains/junie-session-transcript.md`](jetbrains/junie-session-transcript.md), the 2:21 walkthrough at https://youtu.be/wXvDvVN1RE4, and IDE screenshots in `docs/screenshots/jetbrains-diff-review.png` and `docs/screenshots/jetbrains-junie-report.png`. Verification after the session:
+
+```bash
+STL_DATA_DIR=../grid-data python3 pipeline/opponent_findings.py
+python3 pipeline/test_findings.py
+node --check web/app.js
+git diff --check
+```
+
+The 2025.3 offline inspection history below is kept as the earlier JetBrains usage record and is still reproducible on its own.
+
+## 2025.3: IntelliJ IDEA Community Edition offline inspections
+
 Sightline was inspected with **JetBrains IntelliJ IDEA Community Edition 2025.3** (build IU-253.28294.334, macOS Apple silicon). No JetBrains license or paid tier is required.
 
 ## What was run
