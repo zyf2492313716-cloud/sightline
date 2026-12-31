@@ -74,7 +74,7 @@ function b64urlDecode(text) {
   return new TextDecoder().decode(bytes);
 }
 function queueShareUrl() {
-  const compact = QUEUE.map((x) => [x.id, x.kind, x.date || "", x.series || "", x.game || "", x.round, x.side || "", x.won === true ? 1 : x.won === false ? 0 : 2, x.team || "", x.map || "", x.title || "", x.reasons || [], x.filters || [], x.seriesId || "", x.gameId || ""]);
+  const compact = QUEUE.map((x) => [x.id, x.kind, x.date || "", x.series || "", x.game || "", x.round, x.side || "", x.won === true ? 1 : x.won === false ? 0 : 2, x.team || "", x.map || "", x.title || "", x.reasons || [], x.filters || [], x.seriesId || "", x.gameId || "", x.priority || ""]);
   const url = new URL(location.href);
   url.hash = `view=review&queue=${b64urlEncode(JSON.stringify(compact))}`;
   return url.toString();
@@ -88,7 +88,7 @@ function hydrateQueueFromHash(h) {
     const incoming = parsed.map((row) => Array.isArray(row) ? {
       id: row[0], kind: row[1], date: row[2], series: row[3], game: row[4], round: row[5], side: row[6],
       won: row[7] === 1 ? true : row[7] === 0 ? false : null, team: row[8], map: row[9], title: row[10],
-      reasons: row[11] || [], filters: row[12] || [], seriesId: row[13] || "", gameId: row[14] || "", added: new Date().toISOString(),
+      reasons: row[11] || [], filters: row[12] || [], seriesId: row[13] || "", gameId: row[14] || "", priority: row[15] || null, added: new Date().toISOString(),
     } : row);
     let added = 0;
     for (const it of incoming) {
@@ -98,6 +98,7 @@ function hydrateQueueFromHash(h) {
         for (const r of it.reasons || []) if (r && !prev.reasons.includes(r)) prev.reasons.push(r);
         for (const f of it.filters || []) if (f && !prev.filters.includes(f)) prev.filters.push(f);
         if (!prev.title && it.title) prev.title = it.title;
+        if (!prev.priority && it.priority) prev.priority = it.priority;
         if (kindRank(it.kind) > kindRank(prev.kind)) prev.kind = it.kind;
       } else {
         QUEUE.push({ ...it, reasons: Array.isArray(it.reasons) ? it.reasons : [], filters: Array.isArray(it.filters) ? it.filters : [] });
@@ -124,12 +125,13 @@ function queueAddRound(round, kind, reason, extra = {}) {
       id: round.id, kind, date: round.date || "", seriesId: round.seriesId || "", series: round.series || "",
       gameId: round.gameId || "", game: round.game, round: round.round, side: round.side || extra.side || "",
       won: round.won, team: extra.team || state.team, map: extra.map || state.map,
-      title: extra.title || round.detail || "", reasons: [], filters: [], added: new Date().toISOString(),
+      title: extra.title || round.detail || "", reasons: [], filters: [], priority: extra.priority ?? null, added: new Date().toISOString(),
     };
     QUEUE.push(item);
   } else {
     if (kindRank(kind) > kindRank(item.kind)) item.kind = kind;
     if (!item.title && (extra.title || round.detail)) item.title = extra.title || round.detail;
+    if (!item.priority && extra.priority) item.priority = extra.priority;
   }
   if (reason && !item.reasons.includes(reason)) item.reasons.push(reason);
   if (filterLine && !item.filters.includes(filterLine)) item.filters.push(filterLine);
@@ -195,7 +197,10 @@ function queueMarkdown() {
       "- Defense-review rows are a worked example from a descriptive record; they set a review target, not a cause.", "");
   }
   if (!QUEUE.length) lines.push("_No rounds queued._");
-  [...QUEUE].sort((a, b) => (String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id)))).forEach((it, i) => {
+  [...QUEUE].sort((a, b) => {
+    if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
+    return String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id));
+  }).forEach((it, i) => {
     lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
     lines.push(`- Team: ${teamName(it.team)} · Map: ${mapName(it.map)} · Side: ${it.side} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
     lines.push(`- Round id: ${it.id}`);
@@ -1725,7 +1730,10 @@ function renderQueueView() {
   }
   empty.hidden = true;
   const badge = { utility: "Utility map", weapon: "Weapon engagements", self: "Self scout", scout: "Scout brief", defense: "Defense review" };
-  const sorted = [...QUEUE].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
+  const sorted = [...QUEUE].sort((a, b) => {
+    if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
+    return String(b.date + b.id).localeCompare(String(a.date + a.id));
+  });
   const groups = new Map();
   for (const it of sorted) {
     const key = `${teamName(it.team || "—")} · ${mapName(it.map || "—")} · ${sideLabel(it.side || "attack")}`;
@@ -1738,7 +1746,10 @@ function renderQueueView() {
     summary.innerHTML = `<b>${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"}</b> · ${groups.size} group${groups.size === 1 ? "" : "s"} · ${seriesTotal} series · ${reasonTotal} reasons kept`;
   }
   for (const items of groups.values()) {
-    items.sort((a, b) => (b.reasons?.length || 0) - (a.reasons?.length || 0) || String(b.date + b.id).localeCompare(String(a.date + a.id)));
+    items.sort((a, b) => {
+      if (a.kind === "defense" && b.kind === "defense" && a.priority && b.priority) return Number(a.priority) - Number(b.priority);
+      return (b.reasons?.length || 0) - (a.reasons?.length || 0) || String(b.date + b.id).localeCompare(String(a.date + a.id));
+    });
   }
   const groupEntries = [...groups.entries()].sort((a, b) => {
     const ar = Math.max(...a[1].map((x) => x.reasons?.length || 0));

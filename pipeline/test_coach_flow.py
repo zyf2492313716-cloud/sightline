@@ -199,7 +199,7 @@ def run(base_url, shots_dir=None):
         ids = [x["id"] for x in expected]
         compact = [[x["id"], x["kind"], x["date"], x["series"], x["game"], x["round"], x["side"],
                     1 if x["won"] else 0, x["team"], x["map"], x["title"], x["reasons"], x["filters"],
-                    x["seriesId"], x["gameId"]] for x in expected]
+                    x["seriesId"], x["gameId"], x.get("priority", "")] for x in expected]
         import base64
         token = base64.urlsafe_b64encode(json.dumps(compact, ensure_ascii=False, separators=(",", ":")).encode()).decode().rstrip("=")
         ctx3 = browser.new_context(viewport={"width": 1280, "height": 900})
@@ -212,6 +212,11 @@ def run(base_url, shots_dir=None):
         assert page3.locator("#q-list .q-card").count() == 5
         badges = page3.locator("#q-list .q-badge").all_inner_texts()
         assert [b.upper() for b in badges] == ["DEFENSE REVIEW"] * 5, badges
+        cards = page3.locator("#q-list .q-card")
+        assert "matched pair A" in cards.nth(0).inner_text(), "review order should start with matched pair A"
+        assert "matched pair B" in cards.nth(1).inner_text()
+        assert "Recent check" in cards.nth(2).inner_text()
+        assert "No-plant control" in cards.nth(3).inner_text() and "No-plant control" in cards.nth(4).inner_text()
         qtext = page3.text_content("#q-list").lower()
         assert "cloud9 · lotus · defense" in qtext
         assert "5v4 at plant" in qtext and "3v2 at plant" in qtext and "2v3 at plant" in qtext

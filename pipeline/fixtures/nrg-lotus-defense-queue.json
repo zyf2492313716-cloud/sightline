@@ -19,48 +19,6 @@
     "count": 5,
     "items": [
       {
-        "id": "2748746-67293f23-r6",
-        "kind": "defense",
-        "date": "2025-01-18",
-        "series": "NRG vs Cloud9",
-        "game": 2,
-        "round": 6,
-        "side": "defense",
-        "won": true,
-        "team": "Cloud9",
-        "map": "lotus",
-        "title": "No plant · Cloud9 won",
-        "reasons": [
-          "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
-        ],
-        "filters": [
-          "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
-        ],
-        "seriesId": "2748746",
-        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81"
-      },
-      {
-        "id": "2748746-67293f23-r9",
-        "kind": "defense",
-        "date": "2025-01-18",
-        "series": "NRG vs Cloud9",
-        "game": 2,
-        "round": 9,
-        "side": "defense",
-        "won": false,
-        "team": "Cloud9",
-        "map": "lotus",
-        "title": "No plant · Cloud9 lost",
-        "reasons": [
-          "No-plant C9 loss · compare with the no-plant win in Round 6"
-        ],
-        "filters": [
-          "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
-        ],
-        "seriesId": "2748746",
-        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81"
-      },
-      {
         "id": "2748746-67293f23-r4",
         "kind": "defense",
         "date": "2025-01-18",
@@ -71,15 +29,16 @@
         "won": true,
         "team": "Cloud9",
         "map": "lotus",
-        "title": "Post-plant C9 win · 5v4 at plant · Site C",
+        "title": "Start here · matched pair A · post-plant C9 win · 5v4 at plant · Site C",
         "reasons": [
-          "C9 ahead at plant on C (5 alive vs NRG 4) and converted · compare with Round 11"
+          "C9 ahead at plant on C (5 alive vs NRG 4) and converted · watch with matched pair B in Round 11"
         ],
         "filters": [
           "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
         ],
         "seriesId": "2748746",
-        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81"
+        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81",
+        "priority": 1
       },
       {
         "id": "2748746-67293f23-r11",
@@ -92,15 +51,16 @@
         "won": false,
         "team": "Cloud9",
         "map": "lotus",
-        "title": "Post-plant C9 loss · 3v2 at plant · Site C",
+        "title": "Start here · matched pair B · post-plant C9 loss · 3v2 at plant · Site C",
         "reasons": [
-          "C9 ahead at plant on C (3 alive vs NRG 2) and lost · compare with Round 4"
+          "C9 ahead at plant on C (3 alive vs NRG 2) and lost · same lead and site as matched pair A in Round 4"
         ],
         "filters": [
           "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
         ],
         "seriesId": "2748746",
-        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81"
+        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81",
+        "priority": 2
       },
       {
         "id": "2843069-876e4568-r23",
@@ -121,7 +81,52 @@
           "NRG Lotus attack · post-plant · C9 behind at plant · Site C"
         ],
         "seriesId": "2843069",
-        "gameId": "876e4568-70c5-48f5-b555-9a4bb688df4a"
+        "gameId": "876e4568-70c5-48f5-b555-9a4bb688df4a",
+        "priority": 3
+      },
+      {
+        "id": "2748746-67293f23-r6",
+        "kind": "defense",
+        "date": "2025-01-18",
+        "series": "NRG vs Cloud9",
+        "game": 2,
+        "round": 6,
+        "side": "defense",
+        "won": true,
+        "team": "Cloud9",
+        "map": "lotus",
+        "title": "No-plant control · Cloud9 won",
+        "reasons": [
+          "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
+        ],
+        "filters": [
+          "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
+        ],
+        "seriesId": "2748746",
+        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81",
+        "priority": 4
+      },
+      {
+        "id": "2748746-67293f23-r9",
+        "kind": "defense",
+        "date": "2025-01-18",
+        "series": "NRG vs Cloud9",
+        "game": 2,
+        "round": 9,
+        "side": "defense",
+        "won": false,
+        "team": "Cloud9",
+        "map": "lotus",
+        "title": "No-plant control · Cloud9 lost",
+        "reasons": [
+          "No-plant C9 loss · compare with the no-plant win in Round 6"
+        ],
+        "filters": [
+          "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
+        ],
+        "seriesId": "2748746",
+        "gameId": "67293f23-ec04-4774-a105-9fcb6afdca81",
+        "priority": 5
       }
     ]
   }

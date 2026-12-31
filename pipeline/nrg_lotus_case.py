@@ -28,11 +28,11 @@ LIVE_BASE = "https://zyf2492313716-cloud.github.io/sightline/web/"
 # R4 / R11 are C-site plants in the same game with Cloud9 +1 alive at plant (one won, one lost).
 # R23 is the latest C-site plant where Cloud9 was behind at plant and lost.
 PICKED = [
-    ("2748746-67293f23-r6", "no-plant win"),
-    ("2748746-67293f23-r9", "no-plant loss"),
-    ("2748746-67293f23-r4", "post-plant win, C site, C9 ahead"),
-    ("2748746-67293f23-r11", "post-plant loss, C site, C9 ahead"),
-    ("2843069-876e4568-r23", "latest C-site behind-at-plant loss"),
+    ("2748746-67293f23-r4", "pair_a"),
+    ("2748746-67293f23-r11", "pair_b"),
+    ("2843069-876e4568-r23", "recent"),
+    ("2748746-67293f23-r6", "control_win"),
+    ("2748746-67293f23-r9", "control_loss"),
 ]
 
 
@@ -129,34 +129,35 @@ def validate(rows):
 def build_queue(rows):
     by_id = {r["id"]: r for r in rows}
     items = []
-    for rid, label in PICKED:
+    for order, (rid, label) in enumerate(PICKED, 1):
         r = by_id[rid]
         won = r["c9Won"]
-        if label == "no-plant win":
-            title = "No plant · Cloud9 won"
-            reason = "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
-            filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
-        elif label == "no-plant loss":
-            title = "No plant · Cloud9 lost"
-            reason = "No-plant C9 loss · compare with the no-plant win in Round 6"
-            filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
-        elif label == "post-plant win, C site, C9 ahead":
-            title = "Post-plant C9 win · 5v4 at plant · Site C"
-            reason = "C9 ahead at plant on C (5 alive vs NRG 4) and converted · compare with Round 11"
+        if label == "pair_a":
+            title = "Start here · matched pair A · post-plant C9 win · 5v4 at plant · Site C"
+            reason = "C9 ahead at plant on C (5 alive vs NRG 4) and converted · watch with matched pair B in Round 11"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
-        elif label == "post-plant loss, C site, C9 ahead":
-            title = "Post-plant C9 loss · 3v2 at plant · Site C"
-            reason = "C9 ahead at plant on C (3 alive vs NRG 2) and lost · compare with Round 4"
+        elif label == "pair_b":
+            title = "Start here · matched pair B · post-plant C9 loss · 3v2 at plant · Site C"
+            reason = "C9 ahead at plant on C (3 alive vs NRG 2) and lost · same lead and site as matched pair A in Round 4"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
-        else:
+        elif label == "recent":
             title = "Recent check · post-plant C9 loss · 2v3 at plant · Site C"
             reason = "Latest NRG Lotus attack in the sample · C9 behind at the C plant (2 alive vs NRG 3) and lost"
             filt = "NRG Lotus attack · post-plant · C9 behind at plant · Site C"
+        elif label == "control_win":
+            title = "No-plant control · Cloud9 won"
+            reason = "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
+            filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
+        else:
+            title = "No-plant control · Cloud9 lost"
+            reason = "No-plant C9 loss · compare with the no-plant win in Round 6"
+            filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
         items.append({
             "id": r["id"], "kind": "defense", "date": r["date"], "series": r["series"],
             "game": r["game"], "round": r["round"], "side": "defense", "won": won,
             "team": "Cloud9", "map": "lotus", "title": title,
             "reasons": [reason], "filters": [filt], "seriesId": r["sid"], "gameId": r["gameId"],
+            "priority": order,
         })
     return items
 
@@ -164,7 +165,7 @@ def build_queue(rows):
 def encode_queue(items):
     compact = [[x["id"], x["kind"], x["date"], x["series"], x["game"], x["round"], x["side"],
                 1 if x["won"] is True else 0 if x["won"] is False else 2, x["team"], x["map"],
-                x["title"], x["reasons"], x["filters"], x["seriesId"], x["gameId"]] for x in items]
+                x["title"], x["reasons"], x["filters"], x["seriesId"], x["gameId"], x["priority"]] for x in items]
     raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
@@ -186,11 +187,11 @@ def render_md(rows, items, token):
         site = r["site"] or "—"
         result = "Cloud9 won" if r["c9Won"] else "NRG won"
         why = {
-            "no-plant win": "The only no-plant defensive win. Compare with Round 9.",
-            "no-plant loss": "No plant, still lost. What broke before the plant?",
-            "post-plant win, C site, C9 ahead": "C9 +1 alive at a C plant; converted.",
-            "post-plant loss, C site, C9 ahead": "Same +1 lead and site as Round 4; lost.",
-            "latest C-site behind-at-plant loss": "Latest round in the sample; C9 behind at C; recent check.",
+            "pair_a": "Start here. Matched pair A: C9 +1 alive at a C plant; converted.",
+            "pair_b": "Start here. Matched pair B: same +1 lead and site as pair A; lost.",
+            "recent": "Recent check: latest round in the sample, C9 behind at C.",
+            "control_win": "No-plant control: the only no-plant defensive win. Compare with Round 9.",
+            "control_loss": "No-plant control: no plant, still lost. What broke before the plant?",
         }[label]
         picked_rows.append(
             f"| {r['date']} · {r['event']} · G{r['game']} R{r['round']} | {site} | {alive} | {result} | {why} |"
@@ -247,7 +248,9 @@ C is both the most frequent plant site (15 of 27) and the lowest Cloud9 conversi
 
 ## Five rounds to review
 
-Five rounds are queued for contrast, not by an automated ranking. Round 6 and Round 9 are the two no-plant rounds in the same game, split one win and one loss. Round 4 and Round 11 are C-site plants in the same game where Cloud9 had a one-player lead at the plant, split one win and one loss. Round 23 is the latest C-site round where Cloud9 was behind at the plant and lost.
+If the meeting only has 10 minutes, watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 23 as the recent check. Keep Round 6 and Round 9 as the no-plant control if there is time.
+
+Five rounds are queued in that review order, chosen for contrast rather than by an automated ranking. Round 4 and Round 11 are C-site plants in the same game where Cloud9 had a one-player lead at the plant, split one win and one loss. Round 23 is the latest C-site round where Cloud9 was behind at the plant and lost. Round 6 and Round 9 are the two no-plant rounds in the same game, split one win and one loss.
 
 | Round | Site | Alive at plant | Result | Why it is here |
 |---|---|---|---|---|
@@ -255,7 +258,7 @@ Five rounds are queued for contrast, not by an automated ranking. Round 6 and Ro
 
 Open the queue: {url}
 
-The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue title carries the state at plant and the contrast pair so each card can be read without reopening this page.
+The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue opens in that review order: cards 1 and 2 are marked Start here, card 3 is the recent check, cards 4 and 5 are no-plant controls. Each title carries the state at plant and the contrast so a card can be read without reopening this page.
 
 ## Questions for the review session
 
