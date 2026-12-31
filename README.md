@@ -22,7 +22,7 @@ Six views share one URL state and one visual language:
 |---|---|---|
 | **Opponent scout** | Plant/first-blood/death/utility heatmaps, tempo, conversion, player table, one graded priority per slice | Grades and sample counts are shown with every read; no grade A exists in this observational scan |
 | **Utility map** | Where an opponent's agent casts each ability, by map, side, agent, ability, time bucket and map cell | Marks are the **caster's position at activation**, not the deployed object's landing point |
-| **Weapon usage** | Recorded Operator/Odin kills and damage by opponent, map, side, player, agent and round | The feed has no buy-phase inventory; rates are observed engagements over all eligible rounds, not purchases or holds |
+| **Weapon engagements** | Recorded Operator/Odin kills and damage by opponent, map, side, player, agent and round | The feed has no buy-phase inventory; rates are observed engagements over all eligible rounds, not purchases or holds |
 | **Review queue** | Rounds collected from utility, weapon, self-scout and brief views; grouped by opponent/map/side; Markdown export | Deduplicated by round id while keeping every reason and filter that matched; limits travel with the export |
 | **Self scout** | Cloud9's Lotus B post-plant finding and the 10 lost even-player B rounds as a review target | Exploratory; cluster bootstrap crosses zero after standardisation; not causal |
 | **Methods** | Coordinate and denominator rules, evidence grades, findings scan coverage, holdout backtest links | States what the feed cannot support |
@@ -42,16 +42,16 @@ Method and limits: [docs/tactics.md](docs/tactics.md).
 
 ![Sightline utility map — cast origins](docs/screenshots/utility-map.png)
 
-## Weapon usage
+## Weapon engagements
 
-The view is named **Weapon usage**, not a purchase tracker. It reads recorded Operator and Odin kills from `player-killed-player` and damage from `player-damaged-player` across **44 team-map-side slices**. It reports:
+The view is named **Weapon engagements**, not a purchase tracker. It reads recorded Operator and Odin kills from `player-killed-player` and damage from `player-damaged-player` across **44 team-map-side slices**. It reports:
 
 - observed kills, kill rounds, damage events, damage rounds, observed engagement rounds, eligible rounds, series, opening kills and a player/agent table with average event time;
 - event locations binned to 36 × 36, a per-round kill timeline and the contributing rounds with add-to-review buttons.
 
 `rounds` is the union of kill rounds and damage rounds, so a kill and its damage in the same round count once. Every rate divides by **all eligible rounds on that team, map and side**, not by rounds where the weapon was held. The feed has no buy-phase inventory, so zero observed engagements never means "zero purchases". In the sample there are 118 recorded Operator kills and 36 recorded Odin kills; for example, NRG's Lotus attack Odin row shows 11 kills in 5 kill rounds and 7 observed engagement rounds out of 30 eligible attack rounds, all by brawk on Vyse.
 
-![Sightline weapon usage — observed Operator engagements](docs/screenshots/weapon-usage.png)
+![Sightline weapon engagements — observed Operator engagements](docs/screenshots/weapon-usage.png)
 
 ## Opponent brief and review queue
 
