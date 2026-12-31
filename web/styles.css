@@ -94,7 +94,14 @@ h1 .on{font-family:"Iowan Old Style",Georgia,serif;font-style:italic;font-weight
 .ubar .fill{height:100%;background:var(--cyan);border-radius:99px}
 .ubar .num{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:right}
 .players{padding:12px 13px}
-.table-wrap{overflow-x:auto}
+.table-wrap{overflow-x:auto;scrollbar-width:thin}
+.table-wrap:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+#player-table{min-width:560px}
+#w-players{min-width:520px}
+.table-scroll-note{display:none;font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:5px}
+.table-note{font-family:var(--mono);font-size:9px;color:var(--dim);line-height:1.45;margin-top:6px}
+.timing-note{font-family:var(--mono);font-size:9px;color:var(--dim);line-height:1.4;margin-top:5px}
+#u-heat:focus-visible{outline:2px solid var(--lime);outline-offset:-2px}
 table{border-collapse:collapse;width:100%;font-size:12px}
 th{font-family:var(--mono);font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:500;text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left;padding-left:2px}
@@ -315,7 +322,6 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
   .reads{gap:10px}
   .reads .insight:nth-child(n+4){display:none}
   .read-head h2{font-size:22px}
-  .coach-item:nth-child(n+2){display:none}
   #brief{max-height:128px}
   .brief-card{padding:9px 11px}
   .read-head .label{margin-bottom:3px}
@@ -389,6 +395,7 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .q-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;background:linear-gradient(180deg,#141a20,#11161b);border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:8px;padding:10px 12px}
 .q-card.kind-weapon{border-left-color:var(--amber)}
 .q-card.kind-self{border-left-color:var(--lime)}
+.q-card.kind-defense{border-left-color:#ff9a7a}
 .q-group-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:10px 2px 5px;padding-bottom:4px;border-bottom:1px solid var(--line2)}
 .q-group-head:first-child{margin-top:0}
 .q-group-head b{font-size:12px;color:#e7f0e4}
@@ -397,6 +404,7 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .q-badge{font-family:var(--mono);font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);border:1px solid #2c5565;background:#0e1a20;border-radius:3px;padding:1px 5px}
 .kind-weapon .q-badge{color:var(--amber);border-color:#5a4a32;background:#1b160f}
 .kind-self .q-badge{color:var(--lime);border-color:#425a34;background:#141c11}
+.kind-defense .q-badge{color:#ffb0a0;border-color:#5a3a32;background:#1b1210}
 .q-card .qc-title{font-size:13px;font-weight:650;color:#edf4e9}
 .q-card .qc-meta{font-family:var(--mono);font-size:9.5px;color:var(--muted);line-height:1.45}
 .q-card .qc-reasons{margin:6px 0 0;padding-left:16px;font-size:11.5px;color:#b9c8bd;line-height:1.5}
@@ -432,8 +440,8 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 @media (max-width:900px){
   .topbar{height:auto;min-height:52px;padding:0 12px;flex-wrap:wrap;gap:0;position:sticky}
   .brand{height:48px}
-  .mainnav{order:3;width:100%;flex:1 1 100%;justify-content:flex-start;border-top:1px solid var(--line2)}
-  .mainnav button{padding:10px 9px 11px}
+  .mainnav{order:3;width:100%;flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start;border-top:1px solid var(--line2)}
+  .mainnav button{padding:9px 8px 10px}
   .mainnav button.on:after{left:8px;right:8px;bottom:5px}
   .shell{grid-template-columns:1fr;padding:12px}
   .rail{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -447,6 +455,8 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
   #w-rounds-list .round-card{grid-template-columns:68px minmax(0,1fr) 175px auto}
 }
 @media (max-width:620px){
+  .kpi .b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35}
+  .table-scroll-note{display:block}
   .rail{grid-template-columns:1fr}
   .u-kpis{grid-template-columns:1fr 1fr}
   .round-card,#w-rounds-list .round-card{grid-template-columns:58px minmax(0,1fr) auto;gap:6px}

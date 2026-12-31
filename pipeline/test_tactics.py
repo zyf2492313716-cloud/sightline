@@ -67,7 +67,7 @@ def main():
 
     for phrase in ["Cast origins", "ORIGIN, NOT LANDING POINT", "Kill and damage events only", "observed engagement rounds", "does not mean “0 purchases.”"]:
         check(phrase in HTML, f"honesty phrase missing: {phrase}")
-    for phrase in ["PRIORITY REVIEW CANDIDATE", "EVIDENCE GRADE", "What the event data shows", "Click any bin on the map to filter the rounds below", "First observed event by round"]:
+    for phrase in ["PRIORITY REVIEW CANDIDATE", "EVIDENCE GRADE", "What the event data shows", "Click a map cell, or focus the map and use the arrow keys", "First observed event by round"]:
         check(phrase in HTML or phrase in APP, f"scout polish copy missing: {phrase}")
     check("Weapon engagements" in HTML, "weapon engagements label")
     check("Copy share link" in HTML and "queueShareUrl" in APP and "hydrateQueueFromHash" in APP, "shareable review queue link")

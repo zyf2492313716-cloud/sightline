@@ -7,6 +7,7 @@
 <meta name="description" content="Choose an opponent, map and side, see where their utility and weapon engagements show up, and open the rounds to review. Built for the Cloud9 x JetBrains Sky's The Limit Hackathon.">
 <meta property="og:title" content="Sightline — opponent scouting for VALORANT">
 <meta property="og:description" content="Opponent-first scouting from real GRID VALORANT event feeds: utility cast origins, observed Operator and Odin engagements, plants, tempo and a round review queue.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e11'/%3E%3Cpath d='M8 22L16 7l8 15' stroke='%23c9f450' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -101,6 +102,7 @@
         <div class="panel timing">
           <div class="panel-head"><div><span class="label">Timing</span><b id="timing-title">Plant timing</b></div><span class="unit" id="timing-unit">seconds after barrier drop</span></div>
           <div id="timing-chart" class="chart"></div>
+          <div class="timing-note" id="timing-note"></div>
         </div>
         <div class="panel utils">
           <div class="panel-head"><div><span class="label">Utility fingerprint</span><b>Most-cast abilities</b></div><span class="unit" id="util-total"></span></div>
@@ -109,8 +111,9 @@
       </div>
 
       <div class="panel players">
-        <div class="panel-head"><div><span class="label">Personnel</span><b>Who does the damage</b></div><span class="unit">sample totals</span></div>
-        <div class="table-wrap"><table id="player-table"></table></div>
+        <div class="panel-head"><div><span class="label">Personnel</span><b>Player totals across both sides</b></div><span class="unit" id="player-scope">both sides</span></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Player totals across both sides; scroll horizontally for all columns"><table id="player-table"></table></div>
+        <div class="table-scroll-note">Scroll table sideways for Plant and opening columns →</div>
       </div>
     </section>
 
@@ -175,16 +178,16 @@
             <span class="honest-chip">ORIGIN, NOT LANDING POINT</span>
           </div>
         </div>
-        <div class="map-hint" id="u-map-hint">Click any bin on the map to filter the rounds below. Click it again to clear.</div>
+        <div class="map-hint" id="u-map-hint">Click a map cell, or focus the map and use the arrow keys, to filter the rounds below. Select the same cell again to clear.</div>
         <div class="map-stage" id="u-map-stage">
           <img id="u-map-img" alt="Map radar" draggable="false">
-          <canvas id="u-heat" width="720" height="720"></canvas>
+          <canvas id="u-heat" width="720" height="720" tabindex="0" role="application" aria-label="Utility cast-origin map. Use arrow keys to select a grid cell; Enter clears the cell filter." aria-describedby="u-map-hint"></canvas>
           <div class="hot-tag" id="u-hot-tag"></div>
           <div class="map-empty" id="u-empty">No casts match these filters. Try another ability, agent or time bucket.</div>
         </div>
         <div class="u-cell-row">
           <span class="cell-chip" id="u-cell-chip" hidden></span>
-          <span class="map-foot" id="u-map-foot">Click a cell to narrow the contributing rounds.</span>
+          <span class="map-foot" id="u-map-foot">Select a cell to narrow the contributing rounds.</span>
         </div>
       </div>
 
@@ -272,7 +275,8 @@
       <div class="u-side">
         <div class="panel u-panel">
           <div class="panel-head"><div><span class="label">Players</span><b>Observed weapon engagements</b></div><span class="unit">rounds · kills</span></div>
-          <div class="table-wrap"><table id="w-players"></table></div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Weapon player totals; scroll horizontally for all columns"><table id="w-players"></table></div>
+          <div class="table-note" id="w-players-note"></div>
         </div>
         <div class="panel u-panel">
           <div class="panel-head"><div><span class="label">Event timeline</span><b>First observed event by round</b></div><span class="unit" id="w-rounds-unit"></span></div>
@@ -332,7 +336,7 @@
       <div>
         <div class="eyebrow">METHODS <span class="slash">/</span> COVERAGE, LIMITS, HOLDOUT</div>
         <h1>How Sightline reads the feed</h1>
-        <p class="view-sub">Opponent brief, statistical limits and the chronological holdout check. Every rate has a visible denominator and every positional layer names what the coordinate means.</p>
+        <p class="view-sub">Opponent brief, statistical limits and the chronological holdout check. Core comparisons show their sample sizes, and map layers explain what each position represents.</p>
       </div>
     </div>
     <div class="panel method-panel">

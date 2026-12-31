@@ -1,5 +1,10 @@
 const $ = (s) => document.querySelector(s);
-const pct = (v, d = 0) => (v == null ? "—" : (v * 100).toFixed(d) + "%");
+function roundHalfEven(x, d) {
+  const f = 10 ** d, y = x * f, fl = Math.floor(y), diff = y - fl;
+  if (Math.abs(diff - 0.5) < 1e-9) return (fl % 2 === 0 ? fl : fl + 1) / f;
+  return Math.round(y) / f;
+}
+const pct = (v, d = 0) => (v == null ? "—" : roundHalfEven(v * 100, d).toFixed(d) + "%");
 const num = (v, d = 1) => (v == null ? "—" : Number(v).toFixed(d));
 const titleCase = (s) => String(s || "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -42,7 +47,8 @@ const BUCKET_ORDER = ["pre", "early", "mid", "late"];
 const GROUP_COLOR = { placeable: "#c9f450", recon: "#55d6ff", smokes: "#b59bff", flashes: "#ffb454", stall: "#ff9a7a", other: "#85938c" };
 const mapName = (m) => DATA?.maps?.[m]?.name || titleCase(m);
 const sideLabel = (s) => s === "attack" ? "attack" : "defense";
-const pct1 = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+const pct1 = (v) => (v == null ? "—" : roundHalfEven(v * 100, 1).toFixed(1) + "%");
+const ratioPct1 = (c, r) => (r ? pct1(c / r) : "—");
 const signedPct = (v) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)} pts`;
 
 /* ---------- review queue ---------- */
@@ -108,7 +114,7 @@ function updateQueueCount() {
   el.textContent = String(QUEUE.length);
   el.classList.toggle("zero", !QUEUE.length);
 }
-function kindRank(k) { return k === "weapon" ? 2 : k === "self" ? 3 : k === "utility" ? 1 : 0; }
+function kindRank(k) { return k === "defense" ? 4 : k === "weapon" ? 2 : k === "self" ? 3 : k === "utility" ? 1 : 0; }
 function queueAddRound(round, kind, reason, extra = {}) {
   if (!round || !round.id) return false;
   let item = QUEUE.find((x) => x.id === round.id);
@@ -147,7 +153,7 @@ function queueAddFinding(f) {
   if (!f) return;
   const o = f.observed, b = f.baseline, g = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
   const filters = `Opponent brief · ${f.label} · ${teamName(f.team)} on ${mapName(f.map)} · ${sideLabel(f.side)}`;
-  const reason = `Grade ${f.evidence?.grade || "—"} · ${o.converted}/${o.rounds} (${pct1(o.rate)}) vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) · ${g} pts · ${o.series} series`;
+  const reason = `Grade ${f.evidence?.grade || "—"} · ${o.converted}/${o.rounds} (${ratioPct1(o.converted, o.rounds)}) vs ${b.converted}/${b.rounds} (${ratioPct1(b.converted, b.rounds)}) · ${g} pts · ${o.series} series`;
   const rows = f.rounds || [];
   const n = addRoundsToQueue(rows, "scout", () => reason, { team: f.team, map: f.map, side: f.side, filter: filters });
   toast(`${n} round${n === 1 ? "" : "s"} in review queue`);
@@ -184,6 +190,10 @@ function queueMarkdown() {
     "## Rounds to watch",
     "",
   ];
+  if (QUEUE.some((x) => x.kind === "defense")) {
+    lines.splice(lines.indexOf("## Rounds to watch"), 0,
+      "- Defense-review rows are a worked example from a descriptive record; they set a review target, not a cause.", "");
+  }
   if (!QUEUE.length) lines.push("_No rounds queued._");
   [...QUEUE].sort((a, b) => (String(b.date).localeCompare(String(a.date)) || String(a.id).localeCompare(String(b.id)))).forEach((it, i) => {
     lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
@@ -321,10 +331,10 @@ function renderPriority() {
   el.innerHTML = `<div class="priority-card">
     <div class="pr-k"><span>PRIORITY REVIEW CANDIDATE · ${esc(f.label)}</span><span class="grade grade-${esc(grade)}">EVIDENCE GRADE ${esc(grade)}</span></div>
     <div class="pr-title">${esc(priorityTitle(f))}</div>
-    <div class="pr-meta"><b>${o.converted}/${o.rounds} (${pct1(o.rate)})</b> vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) other opponents on ${esc(mapName(f.map))} ${esc(sideLabel(f.side))} · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
+    <div class="pr-meta"><b>${o.converted}/${o.rounds} (${ratioPct1(o.converted, o.rounds)})</b> vs ${b.converted}/${b.rounds} (${ratioPct1(b.converted, b.rounds)}) other opponents on ${esc(mapName(f.map))} ${esc(sideLabel(f.side))} · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
     <div class="pr-actions">
       <button type="button" class="mini-btn" id="priority-open">Open ${f.rounds?.length || o.rounds} rounds</button>
-      <button type="button" class="mini-btn priority-primary" id="priority-add">Add to review queue</button>
+      <button type="button" class="mini-btn priority-primary" id="priority-add">Add all ${f.rounds?.length || o.rounds} rounds to review</button>
     </div>
     <div class="pr-note">${esc(f.sampleLabel || "")}${f.evidence?.label ? ` · ${esc(f.evidence.label)}` : ""}. A review target, not a prediction.</div>
   </div>`;
@@ -487,14 +497,19 @@ function renderLayers() {
 function renderTiming(t, side) {
   const bins = side === "attack" ? DATA.meta.binsPlant : DATA.meta.binsFk;
   const vals = side === "attack" ? t.plantTiming : t.fkTiming;
-  const labels = bins.slice(0, -1).map((b, i) => `${b}–${bins[i + 1] === 9999 ? "∞" : bins[i + 1]}`);
+  const labels = bins.slice(0, -1).map((b, i) => bins[i + 1] === 9999 ? `${b}+s` : `${b}–${bins[i + 1] - 1}s`);
+  const axis = bins.slice(0, -1).map((b, i) => i === 0 ? `<${bins[1]}` : bins[i + 1] === 9999 ? `${b}+` : String(b));
   const max = Math.max(1, ...vals);
   $("#timing-title").textContent = side === "attack" ? "Plant timing" : "First-blood timing";
   $("#timing-unit").textContent = "seconds after barrier drop";
-  $("#timing-chart").innerHTML = vals.map((v, i) => `<div class="cbar" title="${labels[i]}s: ${v} rounds">
+  $("#timing-chart").innerHTML = vals.map((v, i) => `<div class="cbar" title="${labels[i]}: ${v} round${v === 1 ? "" : "s"}">
       <span class="n">${v || ""}</span>
       <div class="bar" style="height:${Math.max(2, (v / max) * 82)}%"></div>
-      <span class="x">${labels[i].split("–")[0]}</span></div>`).join("");
+      <span class="x">${axis[i]}</span></div>`).join("");
+  const tn = $("#timing-note");
+  if (tn) tn.textContent = side === "attack"
+    ? "Bar labels are seconds after barrier drop. The first bar covers 0–44s; each later bar is 15s wide, and 120+ is open-ended."
+    : "Bar labels are seconds after barrier drop. Bars are 15s wide to 60s, then 30s wide to 120s; 120+ is open-ended.";
 }
 
 function renderUtil(t, side) {
@@ -509,6 +524,8 @@ function renderUtil(t, side) {
 }
 
 function renderPlayers(t) {
+  const scope = $("#player-scope");
+  if (scope) scope.textContent = `${t.rounds ?? (t.attack.rounds + t.defense.rounds)} map rounds`;
   const rows = t.players.slice(0, 6).map((p) => {
     const agents = Object.entries(p.agents).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a, n]) => `<span class="agent">${esc(a)}${n > 1 ? " ×" + n : ""}</span>`).join("");
     return `<tr><td class="pname">${esc(p.name)}</td><td><span class="agents">${agents}</span></td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.kd.toFixed(2)}</td><td>${p.firstKills}</td><td>${p.firstDeaths}</td><td>${p.plants}</td></tr>`;
@@ -688,7 +705,7 @@ function tacticalReview() {
   const even = rounds.filter((r) => r.alivePlant != null && r.alivePlant === r.aliveDef);
   const wins = even.filter((r) => r.won).length;
   const losses = even.filter((r) => !r.won).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
-  return { even, wins, losses, total: even.length };
+  return { even, wins, losses, total: even.length, lostAll: rounds.filter((r) => !r.won).length };
 }
 
 function tacticalBriefText() {
@@ -749,7 +766,7 @@ function bindTacticalReview() {
 }
 
 function tacticalReviewHtml() {
-  const { even, wins, losses } = tacticalReview();
+  const { even, wins, losses, lostAll } = tacticalReview();
   if (!even.length) return "";
   const rate = (wins / even.length * 100).toFixed(1);
   const st = FINDING.roundState.strata.even;
@@ -761,7 +778,7 @@ function tacticalReviewHtml() {
     <span class="fr-coord">${(r.plant || []).map((x) => x.toFixed(2)).join(", ")}</span>
   </div>`).join("");
   return `<div class="finding-review">
-    <div class="fr-title"><span>Review queue · even-player B plants</span><span class="unit">${losses.length} lost rounds to watch</span></div>
+    <div class="fr-title"><span>Review queue · even-player B plants</span><span class="unit">${losses.length} lost even-player rounds · ${lostAll} lost B plants overall</span></div>
     <div class="fr-stats">
       <div><b>${wins} / ${even.length}</b><span>B converted · ${rate}%</span></div>
       <div><b>${st.AC.converted} / ${st.AC.planted}</b><span>A+C converted · ${(st.AC.rate * 100).toFixed(1)}%</span></div>
@@ -790,6 +807,7 @@ function renderFinding() {
   const opp = FINDING.lotus.opponents;
   const comp = h.comparison;
   const lost = h.planted - h.converted;
+  const evenReview = tacticalReview();
   const oppB = opp.B;
   el.hidden = false;
   const cards = ["A", "B", "C"].map((s) => {
@@ -834,7 +852,7 @@ function renderFinding() {
     <div class="finding-practice">
       <div>
         <div class="pt">Practice next</div>
-        <p>Replay the <b>${lost} lost B-site post-plants</b>. For each, check whether the first post-plant duel was lost before a teammate could trade, then run B-site post-plant crossfire drills from B Pillars and B Upper.</p>
+        <p>Start with the <b>${evenReview.losses.length} lost even-player B-site post-plants</b> in the review queue. For each, check whether the first post-plant duel was lost before a teammate could trade, then run B-site post-plant crossfire drills from B Pillars and B Upper. After those, sweep the remaining ${lost - evenReview.losses.length} lost B-site post-plants.</p>
       </div>
       <div class="confidence">
         <div class="pt">Confidence · exploratory</div>
@@ -892,7 +910,7 @@ function renderBriefing() {
     return `<div class="bo-row">
       <div><b>${esc(c.team)} · ${esc(c.mapName || DATA?.maps?.[c.map]?.name || c.map)} · ${esc(c.label)}</b><div class="mono">${co.series} series · ${co.games} games · ${esc(c.tier)}${ev ? ` · <span class="grade grade-${esc(ev.grade)}">Grade ${esc(ev.grade)}</span>` : ""}</div></div>
       <div class="mono">${co.converted}/${co.rounds}</div>
-      <div class="mono">${pct(co.rate, 1)} vs ${pct(cb.rate, 1)}</div>
+      <div class="mono">${ratioPct1(co.converted, co.rounds)} vs ${ratioPct1(cb.converted, cb.rounds)}</div>
       <div class="mono">${c.gapPp > 0 ? "+" : ""}${c.gapPp.toFixed(1)} pts</div>
       <button type="button" data-open-briefing="${idx}">View ${co.rounds} rounds</button>
       <div class="bo-note" style="grid-column:1 / -1">${esc(c.note || "")}${ev ? `<div class="bo-evidence"><b>Grade ${esc(ev.grade)} — ${esc(ev.label)}:</b> ${esc((ev.reasons || []).join("; "))}.</div>` : ""}</div>
@@ -903,7 +921,7 @@ function renderBriefing() {
   el.innerHTML = `
     <div class="finding-kicker"><span class="pulse"></span>Opponent brief · ${BRIEFING.scanned.samples} opponent-map samples scanned</div>
     <h2>${briefingTitle(f)}</h2>
-    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> for ${esc(f.baselineScope || "other opponents on the same map")} — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}; this is a proportion interval for the observed rate, not an interval for the gap.${f.allMapsBaseline ? ` All-map pooled baseline (auxiliary, not used for the gap): ${f.allMapsBaseline.converted}/${f.allMapsBaseline.rounds} (${pct(f.allMapsBaseline.rate, 1)}).` : ""}</p>
+    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${ratioPct1(o.converted, o.rounds)})</b> versus <b>${b.converted} of ${b.rounds} (${ratioPct1(b.converted, b.rounds)})</b> for ${esc(f.baselineScope || "other opponents on the same map")} — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}; this is a proportion interval for the observed rate, not an interval for the gap.${f.allMapsBaseline ? ` All-map pooled baseline (auxiliary, not used for the gap): ${f.allMapsBaseline.converted}/${f.allMapsBaseline.rounds} (${ratioPct1(f.allMapsBaseline.converted, f.allMapsBaseline.rounds)}).` : ""}</p>
     ${evidenceLine(f.evidence)}
     <div class="briefing-grid">
       <div>
@@ -922,7 +940,7 @@ function renderBriefing() {
       <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/opponent_findings.py" target="_blank" rel="noopener">Findings engine</a>
     </div>
     <div class="briefing-others">
-      <div class="bo-head">Eligible comparison rows · ${BRIEFING.scanned.eligible} of ${BRIEFING.scanned.comparisons} scanned comparisons passed all sample thresholds</div>
+      <div class="bo-head">Showing ${1 + others.length} of ${BRIEFING.scanned.eligible} eligible comparison rows · ${BRIEFING.scanned.comparisons} scanned · full table in <a href="data/findings.json" target="_blank" rel="noopener">findings.json</a></div>
       ${rows}
       ${inc ? `<div class="bo-inconclusive"><b>Monitor only · NOT eligible · Grade ${esc(inc.evidence?.grade || "D")} (${esc(inc.evidence?.label || "Inconclusive")}):</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}${inc.evidence ? `<div class="bo-evidence">${esc((inc.evidence.reasons || []).join("; "))}.</div>` : ""}</div>` : ""}
     </div>
@@ -1606,6 +1624,8 @@ function renderWeapons() {
   const slice = weaponSlice();
   const mn = mapName(W.map), tn = teamName(W.team), wl = WEAPON_LABEL[W.weapon] || W.weapon;
   const filterLine = `Weapon engagements · ${tn} · ${mn} · ${sideLabel(W.side)} · ${wl}`;
+  const wPlayersNote = $("#w-players-note");
+  if (wPlayersNote) wPlayersNote.textContent = slice ? `Mean t is the average time after barrier drop of every recorded ${wl} kill and damage event by that player, not first contact.` : "";
   $("#w-honesty").innerHTML = `<b>Kill and damage events only.</b> The feed does not expose buy-phase purchases or weapons held without a recorded fight. Rates divide <b>observed engagement rounds</b> (a recorded ${wl} kill or damage event) by <b>all eligible rounds</b>; “0 observed engagements” does not mean “0 purchases.”`;
   if (!slice) {
     $("#w-kpis").innerHTML = [ukpi("Observed kills", "0", "", "no recorded events", ""), ukpi("Kill rounds", "0", "", "no recorded events", ""), ukpi("Damage rounds", "0", "", "no recorded events", ""), ukpi("Engagement rounds", "0", "", "no recorded events", "hot"), ukpi("Opening kills", "0", "", "no recorded events", ""), ukpi("Series", "0", "", `${esc(tn)} · ${esc(mn)}`, "")].join("");
@@ -1630,7 +1650,7 @@ function renderWeapons() {
     ukpi("Series", String(slice.series), "", `${esc(tn)} · ${esc(mn)}`, ""),
   ].join("");
   $("#w-players").innerHTML = slice.players.length
-    ? `<thead><tr><th>Player</th><th>Agent</th><th>K</th><th>K rds</th><th>Dmg rds</th><th>Eng rds</th><th>Open</th><th>Avg t</th></tr></thead><tbody>${slice.players.map((p) => `<tr><td class="pname">${esc(p.player)}</td><td><span class="agent">${esc(p.agent)}</span></td><td>${p.kills}</td><td>${p.killRounds}</td><td>${p.damageRounds}</td><td>${p.rounds}</td><td>${p.openingKills}</td><td>${p.avgTime == null ? "—" : `${p.avgTime}s`}</td></tr>`).join("")}</tbody>`
+    ? `<thead><tr><th>Player</th><th>Agent</th><th>K</th><th>K rds</th><th>Dmg rds</th><th>Eng rds</th><th>Open</th><th title="Mean time after barrier drop across this player's recorded kill and damage events">Mean t</th></tr></thead><tbody>${slice.players.map((p) => `<tr><td class="pname">${esc(p.player)}</td><td><span class="agent">${esc(p.agent)}</span></td><td>${p.kills}</td><td>${p.killRounds}</td><td>${p.damageRounds}</td><td>${p.rounds}</td><td>${p.openingKills}</td><td>${p.avgTime == null ? "—" : `${p.avgTime}s`}</td></tr>`).join("")}</tbody>`
     : `<tbody><tr><td class="pname">No player events</td></tr></tbody>`;
   const roundsDesc = [...slice.roundsList].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
   const maxEv = Math.max(1, ...roundsDesc.map((r) => (r.events || []).length));
@@ -1666,7 +1686,7 @@ function renderWeapons() {
     const times = evs.map((e) => e.time).filter((x) => x != null);
     const t0 = times.length ? `${Math.min(...times).toFixed(1)}s` : "—";
     const players = [...new Set(evs.map((e) => e.player))];
-    const detail = `${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening kill)" : ""} · ${dmgEvents.length} dmg events (${dmgSum}) · ${esc(players.join(", "))} · first ${esc(t0)}`;
+    const detail = `${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening kill)" : ""} · ${dmgEvents.length} damage event${dmgEvents.length === 1 ? "" : "s"} (${dmgSum}) · ${esc(players.join(", "))} · first ${esc(t0)}`;
     return roundCardHtml(r, detail, "data-w-add", r.id, "wcard");
   }).join("");
   $("#w-queue-all").disabled = !slice.roundsList.length;
@@ -1704,7 +1724,7 @@ function renderQueueView() {
     return;
   }
   empty.hidden = true;
-  const badge = { utility: "Utility map", weapon: "Weapon engagements", self: "Self scout", scout: "Scout brief" };
+  const badge = { utility: "Utility map", weapon: "Weapon engagements", self: "Self scout", scout: "Scout brief", defense: "Defense review" };
   const sorted = [...QUEUE].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
   const groups = new Map();
   for (const it of sorted) {
@@ -1831,6 +1851,27 @@ function bindTacticsControls() {
     const key = `${ix},${iy}`;
     if (LAST_U_GRID[key]) U.cell = U.cell === key ? null : key;
     else U.cell = null;
+    renderUtility(); syncHash();
+  });
+  if (uheat) uheat.addEventListener("keydown", (ev) => {
+    const gridN = TACTICS.meta.grid;
+    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " ", "Escape"];
+    if (!keys.includes(ev.key)) return;
+    ev.preventDefault();
+    if (ev.key === "Escape" || ((ev.key === "Enter" || ev.key === " ") && U.cell)) { U.cell = null; renderUtility(); syncHash(); return; }
+    if (ev.key === "Enter" || ev.key === " ") return;
+    let cell = U.cell;
+    if (!cell) {
+      const top = Object.entries(LAST_U_GRID || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+      cell = top ? top[0] : `${Math.floor(gridN / 2)},${Math.floor(gridN / 2)}`;
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") return;
+    }
+    let [ix, iy] = cell.split(",").map(Number);
+    if (ev.key === "ArrowLeft") ix = Math.max(0, ix - 1);
+    if (ev.key === "ArrowRight") ix = Math.min(gridN - 1, ix + 1);
+    if (ev.key === "ArrowUp") iy = Math.max(0, iy - 1);
+    if (ev.key === "ArrowDown") iy = Math.min(gridN - 1, iy + 1);
+    U.cell = `${ix},${iy}`;
     renderUtility(); syncHash();
   });
   const uview = $("#view-utility");
