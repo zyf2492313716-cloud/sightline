@@ -1194,8 +1194,6 @@ function populateSelects() {
   teamSel.addEventListener("change", () => {
     state.team = teamSel.value;
     populateMaps();
-    state.side = "attack";
-    state.layer = "plant";
     syncHash();
     render();
   });
@@ -2022,15 +2020,27 @@ function bindTacticsControls() {
 
 async function init() {
   try {
-    DATA = await (await fetch("data/scout.json")).json();
-    BACKTEST = await (await fetch("data/backtest.json")).json().catch(() => null);
-    FINDING = await (await fetch("data/site_conversion.json")).json().catch(() => null);
-    BRIEFING = await (await fetch("data/findings.json")).json().catch(() => null);
-    TACTICS = await (await fetch("data/tactics.json")).json().catch(() => null);
+    const response = await fetch("data/scout.json");
+    if (!response.ok) throw new Error(`scout.json ${response.status}`);
+    DATA = await response.json();
   } catch (e) {
     document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
     return;
   }
+  // Optional layers degrade independently: a missing or failed file leaves that
+  // panel empty instead of blocking the whole app behind the required scout data.
+  const optionalData = async (path) => {
+    try {
+      const response = await fetch(path);
+      return response.ok ? await response.json() : null;
+    } catch {
+      return null;
+    }
+  };
+  BACKTEST = await optionalData("data/backtest.json");
+  FINDING = await optionalData("data/site_conversion.json");
+  BRIEFING = await optionalData("data/findings.json");
+  TACTICS = await optionalData("data/tactics.json");
   QUEUE = loadQueue();
   const hashQueue = new URLSearchParams(location.hash.slice(1));
   if (hashQueue.get("queue")) { const n = hydrateQueueFromHash(hashQueue); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); }
