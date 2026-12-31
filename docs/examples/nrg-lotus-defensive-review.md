@@ -58,7 +58,7 @@ C is both the most frequent plant site (15 of 27) and the lowest Cloud9 conversi
 
 Watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 15, the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A). Keep Round 6 and Round 9 as the no-plant contrast if there is time.
 
-Five rounds are queued in that order. The pick rules were written before any VOD was watched:
+Five rounds are queued in that order. The pick rules are stated here and were not preregistered:
 
 - **Same-site lead comparison (Rounds 4 and 11):** C-site plants in the same game where Cloud9 had a one-player lead at the plant. Round 11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); Round 4 is a same-game 5v4 win as the comparison. The comparison matches site, game and the size of the lead, not total alive: Round 4 plants at 5v4, Round 11 at 3v2. Economy, agents, utility and positions are not matched.
 - **Behind-state example (Round 15):** the latest of the two rounds Cloud9 won after reaching the plant behind. It is one look at the more common behind state (2 wins in 14), not a matched control.
