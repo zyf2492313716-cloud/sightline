@@ -74,7 +74,7 @@ def main():
     sample = ROOT / "docs/examples/sightline-review-queue.md"
     check(sample.exists() and "20 rounds" in sample.read_text() and "2025-08-30" in sample.read_text(), "checked-in review queue export")
     watch = (ROOT / "watch.html").read_text() if (ROOT / "watch.html").exists() else ""
-    check("sightline-main-demo.mp4" in watch and "98-second" in watch, "current walkthrough page")
+    check("sightline-main-demo.mp4" in watch and "100-second" in watch, "current walkthrough page")
     for phrase in ["sideFirstBlood", "Cloud9 split comparison", "reasons merged", "unique round"]:
         check(phrase in APP, f"scout logic missing: {phrase}")
     for bad in ["placement heatmap", "purchase tracker", "hold probability"]:

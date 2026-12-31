@@ -574,32 +574,38 @@ function coachPlan(t, side) {
   }
   if (side === "attack") {
     const a = t.attack, ca = c9.attack, fb = t.firstBlood, cfb = c9.firstBlood;
+    const win = ppDelta(a.winRate, ca.winRate);
+    if (win != null && win >= 5) rows.push(attach({
+      tag: "ATTACK WIN RATE",
+      gap: `Wins ${pct(a.winRate)} vs Cloud9 ${pct(ca.winRate)} (+${win} pts)`,
+      action: "Review why the opponent converts more attack rounds than Cloud9. Start with the rounds behind the priority card.",
+    }, a.wins, a.rounds, ca.wins, ca.rounds));
     const pp = ppDelta(a.postPlantRate, ca.postPlantRate);
-    if (pp != null && pp <= -5) rows.push(attach({
+    if (pp != null && pp >= 5) rows.push(attach({
       tag: "POST-PLANT",
-      gap: `Converts ${pct(a.postPlantRate)} vs Cloud9 ${pct(ca.postPlantRate)} (${pp} pts)`,
+      gap: `Converts ${pct(a.postPlantRate)} vs Cloud9 ${pct(ca.postPlantRate)} (+${pp} pts)`,
       action: "Run two post-plant shells from the hottest plant cell: one crossfire default, one late lurk. Stage the first from the plant marker on the map.",
     }, Math.round(a.postPlantRate * a.plants), a.plants, Math.round(ca.postPlantRate * ca.plants), ca.plants));
     const plant = ppDelta(a.plantRate, ca.plantRate);
-    if (plant != null && plant <= -5) rows.push(attach({
+    if (plant != null && plant >= 5) rows.push(attach({
       tag: "ENTRY / PLANT",
-      gap: `Plants ${pct(a.plantRate)} vs Cloud9 ${pct(ca.plantRate)} (${plant} pts)`,
-      action: "Rehearse a 30-second default and two mid-round adjustments. The aim is to reach a plant before late defaults force a low-percentage retake.",
+      gap: `Plants ${pct(a.plantRate)} vs Cloud9 ${pct(ca.plantRate)} (+${plant} pts)`,
+      action: "Rehearse a 30-second default and two mid-round adjustments. Compare how the opponent reaches a plant before late defaults force a low-percentage retake.",
     }, a.plants, a.rounds, ca.plants, ca.rounds));
     const lost = ppDelta(fb.winAfterLost, cfb.winAfterLost);
-    if (lost != null && lost <= -5) rows.push(attach({
+    if (lost != null && lost >= 5) rows.push(attach({
       tag: "AFTER FIRST BLOOD LOST",
-      gap: `Wins ${pct(fb.winAfterLost)} vs Cloud9 ${pct(cfb.winAfterLost)} (${lost} pts)`,
+      gap: `Wins ${pct(fb.winAfterLost)} vs Cloud9 ${pct(cfb.winAfterLost)} (+${lost} pts)`,
       action: "Drill 4v5 discipline: stop solo entries, play for a trade and one timed information play. Re-check the first-blood timing chart to see when the opening duel is lost.",
     }, Math.round(fb.winAfterLost * fb.lost), fb.lost, Math.round(cfb.winAfterLost * cfb.lost), cfb.lost));
-    if (a.avgPlantTime != null && ca.avgPlantTime != null && a.avgPlantTime > ca.avgPlantTime + 10) rows.push(attach({
+    if (a.avgPlantTime != null && ca.avgPlantTime != null && a.avgPlantTime < ca.avgPlantTime - 10) rows.push(attach({
       tag: "TEMPO",
       gap: `Plants at ${num(a.avgPlantTime)}s vs Cloud9 ${num(ca.avgPlantTime)}s`,
       action: "Add one fast split from the less-used attack lane so the defence cannot settle into its default before your first contact.",
     }, a.plants, a.rounds, ca.plants, ca.rounds));
     if (!rows.length) rows.push({
       tag: "CLOUD9 SPLIT CHECK",
-      gap: `Cloud9 split comparison on attack: no gap over 5 points (${a.rounds} vs ${ca.rounds} rounds)`,
+      gap: `Cloud9 split comparison on attack: no gap over 5 points across win rate, plant rate, post-plant, first-blood recovery or tempo (${a.rounds} vs ${ca.rounds} rounds)`,
       action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
     return {
@@ -609,14 +615,20 @@ function coachPlan(t, side) {
     };
   } else {
     const d = t.defense, cd = c9.defense;
+    const win = ppDelta(d.winRate, cd.winRate);
+    if (win != null && win >= 5) rows.push(attach({
+      tag: "DEFENSE WIN RATE",
+      gap: `Wins ${pct(d.winRate)} vs Cloud9 ${pct(cd.winRate)} (+${win} pts)`,
+      action: "Review the opponent's strongest defensive rounds, then test one setup change in the next block.",
+    }, d.wins, d.rounds, cd.wins, cd.rounds));
     const retake = ppDelta(d.retakeRate, cd.retakeRate);
-    if (retake != null && retake <= -5) rows.push(attach({
+    if (retake != null && retake >= 5) rows.push(attach({
       tag: "RETAKE",
-      gap: `Converts ${pct(d.retakeRate)} vs Cloud9 ${pct(cd.retakeRate)} (${retake} pts)`,
+      gap: `Converts ${pct(d.retakeRate)} vs Cloud9 ${pct(cd.retakeRate)} (+${retake} pts)`,
       action: "Open the Opponent plants layer and trace the hottest cell. Drill one tucked retake angle and one double-swing, then review whether the team enters the site together.",
     }, Math.round(d.retakeRate * d.oppPlants), d.oppPlants, Math.round(cd.retakeRate * cd.oppPlants), cd.oppPlants));
     const oppPlant = ppDelta(d.oppPlantRate, cd.oppPlantRate);
-    if (oppPlant != null && oppPlant >= 5) rows.push(attach({
+    if (oppPlant != null && oppPlant <= -5) rows.push(attach({
       tag: "STOP THE PLANT",
       gap: `Allows ${pct(d.oppPlantRate)} vs Cloud9 ${pct(cd.oppPlantRate)} (${oppPlant} pts)`,
       action: "Use the opponent plant heatmap to pick the first contested choke. Add one early aggression or one stacked site setup, not both in the same block.",
@@ -624,14 +636,14 @@ function coachPlan(t, side) {
     const defFb = (d.firstBloods != null && d.rounds) ? d.firstBloods / d.rounds : null;
     const cDefFb = (cd.firstBloods != null && cd.rounds) ? cd.firstBloods / cd.rounds : null;
     const fbGap = ppDelta(defFb, cDefFb);
-    if (fbGap != null && fbGap <= -5) rows.push(attach({
+    if (fbGap != null && fbGap >= 5) rows.push(attach({
       tag: "OPENING DUEL",
-      gap: `Takes first blood in ${pct(defFb)} of defense rounds vs Cloud9 ${pct(cDefFb)} (${fbGap} pts)`,
+      gap: `Takes first blood in ${pct(defFb)} of defense rounds vs Cloud9 ${pct(cDefFb)} (+${fbGap} pts)`,
       action: "Review the first-blood timing chart before changing agents. Practice the first two rotations so the team can trade without giving up the site.",
     }, d.firstBloods, d.rounds, cd.firstBloods, cd.rounds));
     if (!rows.length) rows.push({
       tag: "CLOUD9 SPLIT CHECK",
-      gap: `Cloud9 split comparison on defense: no gap over 5 points (${d.rounds} vs ${cd.rounds} rounds)`,
+      gap: `Cloud9 split comparison on defense: no gap over 5 points across win rate, retake, plant suppression or opening duels (${d.rounds} vs ${cd.rounds} rounds)`,
       action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
     return {
@@ -1082,7 +1094,7 @@ function renderBrief(t, side) {
     ``,
     `Attack: ${pct(a.winRate)} round win rate · plant ${pct(a.plantRate)} · plant at ${num(a.avgPlantTime)}s · post-plant ${pct(a.postPlantRate)}.`,
     `Defense: ${pct(d.winRate)} round win rate · opp plant ${pct(d.oppPlantRate)} · retake ${pct(d.retakeRate)}.`,
-    `First blood (${side}): ${pct(sfb.rate)} of rounds (${sfb.got} of ${sfb.rounds}) · win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after lost.`,
+    `First blood (${side}): ${pct(sfb.rate)} of rounds (${sfb.got} of ${sfb.rounds}). Across both sides: win ${pct(fb.winAfterGot)} after getting it, ${pct(fb.winAfterLost)} after losing it.`,
     `Peak ${side === "attack" ? "plant" : "death"} cluster: ${pk ? pk.dir + " (" + boxScore(pk.share) + " of marks)" : "n/a"}.`,
     `Top ${side} utility: ${util}.`,
     ...coachPlan(t, side).items.slice(0, 2).map((item) => `Next practice — ${item.tag}: ${item.gap}. ${item.action}`),
