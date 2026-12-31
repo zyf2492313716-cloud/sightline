@@ -1,6 +1,6 @@
 :root{
   --bg:#0b0e11; --panel:#12171c; --panel2:#161c22; --line:#222c34; --line2:#1a2228;
-  --ink:#edf3ec; --muted:#85938c; --dim:#5d6b66;
+  --ink:#edf3ec; --muted:#85938c; --dim:#7e8f86;
   --lime:#c9f450; --amber:#ffb454; --cyan:#55d6ff; --red:#ff6d6d; --violet:#b59bff;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
@@ -9,6 +9,7 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.45;-webkit-font-smoothing:antialiased}
 body{background-image:radial-gradient(1200px 600px at 60% -10%, #142018 0%, transparent 60%),radial-gradient(900px 500px at 100% 10%, #101c22 0%, transparent 55%)}
 select,button{font:inherit}
+button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 .topbar{height:58px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:rgba(11,14,17,.85);position:sticky;top:0;z-index:20;backdrop-filter:blur(10px)}
 .brand{display:flex;align-items:center;gap:11px}
 .logo{width:26px;height:26px;border-radius:50%;border:2px solid var(--lime);position:relative;display:inline-block}
@@ -78,7 +79,7 @@ h1 .on{font-family:"Iowan Old Style",Georgia,serif;font-style:italic;font-weight
 .map-stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 #heat{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
 .hot-tag{position:absolute;border:1px solid rgba(201,244,80,.8);background:rgba(10,14,11,.82);color:var(--lime);font-family:var(--mono);font-size:10px;padding:4px 6px;border-radius:4px;transform:translate(-50%,-125%);white-space:nowrap;pointer-events:none;display:none}
-.map-empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--dim);font-size:12px;text-align:center;padding:24px}
+.map-empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;justify-content:center;width:max-content;max-width:calc(100% - 32px);color:#edf3ec;background:rgba(8,12,10,.9);border:1px solid #3b4e3d;border-radius:6px;font-size:12.5px;line-height:1.45;text-align:center;padding:10px 14px;pointer-events:none;z-index:2}
 .map-foot{font-size:11.5px;color:var(--muted);padding:9px 2px 0;line-height:1.45;min-height:32px}
 .two{display:grid;grid-template-columns:1.08fr .92fr;gap:10px}
 .timing,.utils{padding:12px 13px}
@@ -215,7 +216,7 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .modal-head .label{display:block;margin-bottom:3px}
 .modal-head b{font-size:17px;letter-spacing:-.015em}
-#modal-close{background:#19231c;border:1px solid #3a4b3a;color:#dbe7d9;width:30px;height:30px;border-radius:6px;font-size:19px;line-height:1;cursor:pointer}
+#modal-close{background:#19231c;border:1px solid #3a4b3a;color:#dbe7d9;width:44px;height:44px;border-radius:6px;font-size:22px;line-height:1;cursor:pointer}
 #modal-close:hover{border-color:var(--lime);color:var(--lime)}
 .modal-sub{font-size:12px;color:#aebdb2;line-height:1.5;margin:8px 0 10px}
 .modal-evidence{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid #3c4d3a;background:#0e1613;padding:6px 9px;border-radius:0 6px 6px 0;margin:0 0 9px;font-size:11px;line-height:1.45}
@@ -304,6 +305,7 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .view-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
 .view-head h1{font-size:clamp(28px,3vw,40px)}
 .view-sub{font-size:13px;color:var(--muted);line-height:1.5;margin:8px 0 0;max-width:800px}
+.view-sub a{color:var(--lime);text-underline-offset:2px}
 .view-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ghost-btn{font-family:var(--mono);font-size:10px;letter-spacing:.04em;border:1px solid #36463a;background:#121a15;color:#c7d8c4;border-radius:5px;padding:7px 10px;cursor:pointer}
 .ghost-btn:hover{border-color:var(--lime);color:var(--lime)}
@@ -332,7 +334,6 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 @media (max-width:560px){.worked-case{flex-direction:column;align-items:flex-start}.worked-case .wc-link{white-space:normal}}
 @media (min-width:1241px) and (max-height:920px){
   .reads{gap:10px}
-  .reads .insight:nth-child(n+4){display:none}
   .read-head h2{font-size:22px}
   #brief{max-height:128px}
   .brief-card{padding:9px 11px}
@@ -493,6 +494,7 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .map-hint[hidden]{display:none}
 .q-summary{font-family:var(--mono);font-size:10px;color:var(--muted);margin:2px 0 10px}
 .q-summary b{color:var(--ink)}
+#q-share-note.warn{color:var(--amber)}
 .q-merged{font-family:var(--mono);font-size:8.5px;color:var(--amber);border:1px solid #5a4a32;background:#1b160f;border-radius:3px;padding:1px 5px;margin-left:auto}
 .q-card{padding:8px 10px;gap:8px}
 .q-card .qc-title{font-size:12px}
@@ -519,3 +521,17 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .map-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 .map-top-btn{background:none;border:1px solid #5a4a32;border-radius:4px;color:var(--amber);cursor:pointer;font:inherit;font-family:var(--mono);font-size:10px;padding:2px 6px;margin:0 2px}
+
+/* round 15 accessibility and mobile touch targets */
+@media (max-width: 620px){
+  .mainnav button{min-height:44px;padding:11px 8px}
+  .field select,.seg button,.layer,.ghost-btn,.action-btn,.mini-btn,#copy-btn,.modal-tabs button,#modal-close,.lrow{min-height:44px}
+  .seg button,.modal-tabs button,.ghost-btn,.action-btn,.mini-btn,#copy-btn{padding-top:10px;padding-bottom:10px}
+  #modal-close{width:44px;height:44px}
+  .lrow{padding:9px 8px}
+  .finding-links button,.finding-links a,.count-btn,.fsite{min-height:44px}
+  .finding-links button,.finding-links a{display:inline-flex;align-items:center}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+}

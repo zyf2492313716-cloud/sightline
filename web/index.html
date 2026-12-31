@@ -45,8 +45,8 @@
       <div class="rail-block">
         <div class="label">Side of the map</div>
         <div class="seg" id="side-seg" role="group" aria-label="Side">
-          <button type="button" data-side="attack" class="on">ATTACK</button>
-          <button type="button" data-side="defense">DEFENSE</button>
+          <button type="button" data-side="attack" class="on" aria-pressed="true">ATTACK</button>
+          <button type="button" data-side="defense" aria-pressed="false">DEFENSE</button>
         </div>
       </div>
 
@@ -155,8 +155,8 @@
       <label class="field"><span>Opponent</span><select id="u-team"></select></label>
       <label class="field"><span>Map</span><select id="u-map"></select></label>
       <div class="field"><span>Side</span><div class="seg small" id="u-side" role="group" aria-label="Utility side">
-        <button type="button" data-side="attack" class="on">ATTACK</button>
-        <button type="button" data-side="defense">DEFENSE</button>
+        <button type="button" data-side="attack" class="on" aria-pressed="true">ATTACK</button>
+        <button type="button" data-side="defense" aria-pressed="false">DEFENSE</button>
       </div></div>
       <label class="field"><span>Agent</span><select id="u-agent"></select></label>
       <label class="field"><span>Ability</span><select id="u-ability"></select></label>
@@ -244,12 +244,12 @@
       <label class="field"><span>Opponent</span><select id="w-team"></select></label>
       <label class="field"><span>Map</span><select id="w-map"></select></label>
       <div class="field"><span>Side</span><div class="seg small" id="w-side" role="group" aria-label="Weapon side">
-        <button type="button" data-side="attack" class="on">ATTACK</button>
-        <button type="button" data-side="defense">DEFENSE</button>
+        <button type="button" data-side="attack" class="on" aria-pressed="true">ATTACK</button>
+        <button type="button" data-side="defense" aria-pressed="false">DEFENSE</button>
       </div></div>
       <div class="field"><span>Weapon</span><div class="seg small" id="w-weapon" role="group" aria-label="Weapon">
-        <button type="button" data-weapon="operator" class="on">OPERATOR</button>
-        <button type="button" data-weapon="odin">ODIN</button>
+        <button type="button" data-weapon="operator" class="on" aria-pressed="true">OPERATOR</button>
+        <button type="button" data-weapon="odin" aria-pressed="false">ODIN</button>
       </div></div>
     </div>
 
@@ -301,13 +301,13 @@
       <div>
         <div class="eyebrow">REVIEW QUEUE <span class="slash">/</span> WATCH LIST</div>
         <h1>Rounds to watch, with the reason</h1>
-        <p class="view-sub">Add rounds from the Opponent scout brief, Utility map, Weapon engagements or Self scout. Duplicate rounds merge their reasons; filtering never invents a new round.</p>
+        <p class="view-sub">Add rounds from the Opponent scout brief, Utility map, Weapon engagements or Self scout. Duplicate rounds merge their reasons; filtering never invents a new round. <a href="worked-review.html">Open the five-round defensive review queue</a>.</p>
       </div>
       <div class="view-actions">
         <button type="button" class="action-btn" id="q-practice">Download practice block</button>
         <button type="button" class="action-btn" id="q-download">Download Markdown</button>
         <button type="button" class="ghost-btn" id="q-copy">Copy</button>
-        <button type="button" class="ghost-btn" id="q-share">Copy share link</button>
+        <button type="button" class="ghost-btn" id="q-share" aria-describedby="q-share-note">Copy share link</button>
         <button type="button" class="ghost-btn danger" id="q-clear">Clear all</button>
       </div>
     </div>
@@ -326,7 +326,7 @@
       <div>
         <div class="eyebrow">SELF SCOUT <span class="slash">/</span> CLOUD9</div>
         <h1>Cloud9 review targets</h1>
-        <p class="view-sub">Self-scouting findings and the practice review queue. The opponent-first workspace is under Opponent scout.</p>
+        <p class="view-sub">Self-scouting findings and the practice review queue. The opponent-first workspace is under Opponent scout. <a href="../docs/examples/nrg-lotus-defensive-review.md" target="_blank" rel="noopener">Read the worked defensive review</a> · <a href="worked-review.html">open its five-round queue</a>.</p>
       </div>
     </div>
     <section class="finding" id="finding" hidden></section>
@@ -368,7 +368,7 @@
 </footer>
 
 <div class="modal" id="rounds-modal" hidden>
-  <button class="modal-backdrop" type="button" aria-label="Close contributing rounds" data-close></button>
+  <div class="modal-backdrop" data-close aria-hidden="true"></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-head">
       <div><span class="label">CONTRIBUTING ROUNDS</span><b id="modal-title">—</b></div>

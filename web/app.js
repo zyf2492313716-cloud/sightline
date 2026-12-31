@@ -40,7 +40,10 @@ let QUEUE = [];
 let mapImgReady = false;
 let uImgSlug = null;
 let wImgSlug = null;
+let LAST_HASH = "";
 const QKEY = "sightline-review-queue-v2";
+const QUEUE_KINDS = new Set(["utility", "weapon", "self", "scout", "defense"]);
+const SHARE_NOTE_DEFAULT = "Copy share link packs the queued rounds into the URL itself. Another analyst can open it in a fresh browser; no account or server is involved.";
 const VIEWS = ["scout", "utility", "weapons", "review", "self", "methods"];
 const WEAPON_LABEL = { operator: "Operator", odin: "Odin" };
 const BUCKET_LABEL = { all: "all times", pre: "pre-barrier", early: "0–30s", mid: "30–60s", late: "60s+" };
@@ -80,35 +83,92 @@ function queueShareUrl() {
   url.hash = `view=review&queue=${b64urlEncode(JSON.stringify(compact))}`;
   return url.toString();
 }
+function updateShareNote() {
+  const el = $("#q-share-note");
+  if (!el) return;
+  const btn = $("#q-share");
+  if (!QUEUE.length) {
+    el.textContent = SHARE_NOTE_DEFAULT;
+    el.classList.remove("warn");
+    if (btn) btn.textContent = "Copy share link";
+    return;
+  }
+  const len = queueShareUrl().length;
+  const count = `${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"}`;
+  if (len > 8000) {
+    el.textContent = `Copy share link packs the queue into the URL itself. This ${count} link is ${len.toLocaleString()} characters. Chat apps and form fields often cut links this long; download Markdown instead for large queues.`;
+    el.classList.add("warn");
+    if (btn) btn.textContent = `Copy long link (${len.toLocaleString()} chars)`;
+  } else if (len > 4000) {
+    el.textContent = `Copy share link packs the queue into the URL itself. This ${count} link is ${len.toLocaleString()} characters; some chat apps truncate links above 4,000 characters. Download Markdown if the link will not fit.`;
+    el.classList.add("warn");
+    if (btn) btn.textContent = "Copy share link";
+  } else {
+    el.textContent = `${SHARE_NOTE_DEFAULT} This ${count} link is ${len.toLocaleString()} characters.`;
+    el.classList.remove("warn");
+    if (btn) btn.textContent = "Copy share link";
+  }
+}
+function normalizeSharedRow(row) {
+  if (!row || typeof row !== "object") return null;
+  const src = Array.isArray(row) ? {
+    id: row[0], kind: row[1], date: row[2], series: row[3], game: row[4], round: row[5], side: row[6],
+    won: row[7] === 1 ? true : row[7] === 0 ? false : null, team: row[8], map: row[9], title: row[10],
+    reasons: row[11], filters: row[12], seriesId: row[13], gameId: row[14], priority: row[15],
+  } : row;
+  const id = typeof src.id === "string" ? src.id.trim() : "";
+  const kind = String(src.kind || "");
+  const round = Number(src.round);
+  if (!id || !QUEUE_KINDS.has(kind) || !Number.isFinite(round)) return null;
+  return {
+    ...src, id, kind, round,
+    date: typeof src.date === "string" ? src.date : "",
+    series: typeof src.series === "string" ? src.series : "",
+    game: src.game ?? "",
+    side: src.side === "attack" || src.side === "defense" ? src.side : "",
+    won: src.won === true || src.won === 1 ? true : src.won === false || src.won === 0 ? false : null,
+    team: typeof src.team === "string" ? src.team : "",
+    map: typeof src.map === "string" ? src.map : "",
+    title: typeof src.title === "string" ? src.title : "",
+    reasons: Array.isArray(src.reasons) ? src.reasons.filter((r) => typeof r === "string" && r) : [],
+    filters: Array.isArray(src.filters) ? src.filters.filter((f) => typeof f === "string" && f) : [],
+    seriesId: typeof src.seriesId === "string" ? src.seriesId : "",
+    gameId: typeof src.gameId === "string" ? src.gameId : "",
+    priority: src.priority ?? null,
+    added: src.added || new Date().toISOString(),
+  };
+}
 function hydrateQueueFromHash(h) {
   const raw = h.get("queue");
-  if (!raw) return 0;
+  if (!raw) return { added: 0, skipped: 0 };
   try {
     const parsed = JSON.parse(b64urlDecode(raw));
-    if (!Array.isArray(parsed)) return 0;
-    const incoming = parsed.map((row) => Array.isArray(row) ? {
-      id: row[0], kind: row[1], date: row[2], series: row[3], game: row[4], round: row[5], side: row[6],
-      won: row[7] === 1 ? true : row[7] === 0 ? false : null, team: row[8], map: row[9], title: row[10],
-      reasons: row[11] || [], filters: row[12] || [], seriesId: row[13] || "", gameId: row[14] || "", priority: row[15] || null, added: new Date().toISOString(),
-    } : row);
-    let added = 0;
-    for (const it of incoming) {
-      if (!it || !it.id) continue;
+    if (!Array.isArray(parsed)) return { added: 0, skipped: 0 };
+    let added = 0, skipped = 0;
+    for (const row of parsed) {
+      const it = normalizeSharedRow(row);
+      if (!it) { skipped++; continue; }
       const prev = QUEUE.find((x) => x.id === it.id);
       if (prev) {
-        for (const r of it.reasons || []) if (r && !prev.reasons.includes(r)) prev.reasons.push(r);
-        for (const f of it.filters || []) if (f && !prev.filters.includes(f)) prev.filters.push(f);
+        for (const r of it.reasons) if (!prev.reasons.includes(r)) prev.reasons.push(r);
+        for (const f of it.filters) if (!prev.filters.includes(f)) prev.filters.push(f);
         if (!prev.title && it.title) prev.title = it.title;
         if (!prev.priority && it.priority) prev.priority = it.priority;
         if (kindRank(it.kind) > kindRank(prev.kind)) prev.kind = it.kind;
       } else {
-        QUEUE.push({ ...it, reasons: Array.isArray(it.reasons) ? it.reasons : [], filters: Array.isArray(it.filters) ? it.filters : [] });
+        QUEUE.push(it);
         added++;
       }
     }
     saveQueue();
-    return added;
-  } catch { return 0; }
+    return { added, skipped };
+  } catch { return { added: 0, skipped: 0 }; }
+}
+function sharedQueueToast(result) {
+  const parts = [];
+  if (result.added) parts.push(`${result.added} shared round${result.added === 1 ? "" : "s"} added to review queue`);
+  if (result.skipped) parts.push(`${result.skipped} invalid row${result.skipped === 1 ? "" : "s"} skipped`);
+  if (parts.length) toast(parts.join(" · "));
 }
 function updateQueueCount() {
   const el = $("#nav-queue-count");
@@ -190,6 +250,14 @@ function queueMarkdown() {
     const k = `${teamName(it.team || "—")} · ${mapName(it.map || "—")} · ${sideLabel(it.side || "attack")}`;
     (byTeam[k] = byTeam[k] || []).push(it);
   }
+  const limits = [
+    "- Utility marks are the caster's position at activation, not the deployed object's position or landing point.",
+    "- Operator and Odin rows are observed kills and damage events only. The feed has no buy-phase inventory, purchases or uneventful holds.",
+    "- Self-scout post-plant rows are a review target from an exploratory finding, not a causal claim.",
+  ];
+  if (QUEUE.some((x) => x.kind === "defense")) {
+    limits.push("- Defense-review rows are a worked example from a descriptive record; they set a review target, not a cause.");
+  }
   const lines = [
     "# Sightline review queue",
     "",
@@ -204,17 +272,11 @@ function queueMarkdown() {
     }) : ["- Empty queue."]),
     "",
     "## Limits carried with every round",
-    "- Utility marks are the caster's position at activation, not the deployed object's position or landing point.",
-    "- Operator and Odin rows are observed kills and damage events only. The feed has no buy-phase inventory, purchases or uneventful holds.",
-    "- Self-scout post-plant rows are a review target from an exploratory finding, not a causal claim.",
+    ...limits,
     "",
     "## Rounds to watch",
     "",
   ];
-  if (QUEUE.some((x) => x.kind === "defense")) {
-    lines.splice(lines.indexOf("## Rounds to watch"), 0,
-      "- Defense-review rows are a worked example from a descriptive record; they set a review target, not a cause.", "");
-  }
   if (!QUEUE.length) lines.push("_No rounds queued._");
   [...QUEUE].sort(compareQueueOrder).forEach((it, i) => {
     lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
@@ -234,12 +296,12 @@ function todayLocal() {
 
 function roundReviewQuestion(it) {
   const text = `${it.title || ""} ${(it.reasons || []).join(" ")}`.toLowerCase();
-  if (text.includes("comparison a") || text.includes("5v4 at plant")) return "5v4 at plant, defused at 1:27: which first post-plant exchange kept Cloud9 ahead?";
-  if (text.includes("comparison b") || text.includes("3v1 at 0:46")) return "What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53: utility, position or trade?";
-  if (text.includes("behind-state") || text.includes("4v5 at plant")) return "4v5 at plant, defused at 1:38: what let Cloud9 win player-down, and is it repeatable?";
+  if (text.includes("comparison a") || text.includes("5v4 at plant")) return "From 0:49 to 1:13, what does the VOD show between the 5v4 plant state and Cloud9's first post-plant kill? Name one repeatable action.";
+  if (text.includes("comparison b") || text.includes("3v1 at 0:46")) return "What information or utility did Ethan have before the OXY kill at 0:53, and was it traded?";
+  if (text.includes("behind-state") || text.includes("4v5 at plant")) return "Between 1:09 and 1:38, which Cloud9 post-plant kill most changed the 4v5, and what setup does the VOD show?";
   if (text.includes("no-plant") || text.includes("no plant")) {
-    if (it.won === true) return "No plant and a 5-to-4 kill edge, last kill at 1:18: what stopped the plant before it started?";
-    return "No plant and a 5-to-1 kill deficit by 1:00: where did Cloud9 lose the map before the plant?";
+    if (it.won === true) return "By 1:18 Cloud9 has five kills and no plant: where was NRG's last player, and what map control or utility did Cloud9 have?";
+    return "At 1:00 NRG has five kills, Cloud9 one, no plant: what was Cloud9's last known position, and what options did NRG have?";
   }
   if (it.kind === "utility") return "Did the recorded cast change the next duel, or did the team win without it?";
   if (it.kind === "weapons") return "Was the engagement set up by utility or a timing read, and could it be repeated?";
@@ -282,22 +344,23 @@ function practiceBlockMarkdown() {
     "",
     `Generated ${todayLocal()} · ${ordered.length} round${ordered.length === 1 ? "" : "s"} · 2025 VCT Americas GRID sample`,
     "",
-    "This is a review agenda built from GRID round records. It points to round IDs and event lines; it does not contain video clips.",
+    "This is a review agenda built from GRID round records. It points to round IDs and event lines; it does not contain video clips. Round-clock anchors are not video timestamps.",
     "",
     "## Session frame",
-    "- Watch the rounds in this order; use the questions and blank fields to record what the VOD adds.",
+    "- Watch the rounds in this order; the coach fills VOD in/out times and uses the notes to record what the VOD adds.",
     "- Sightline supplies the shortlist and recorded events, not the counter or the coaching call.",
+    "- The 10-minute agenda is proposed, not timed with a coach.",
     "",
     "## Start with these three",
     ...(first.length ? first.map((it, i) => `${i + 1}. ${it.date} · ${it.series} · G${it.game} R${it.round} — ${it.title || it.reasons[0] || "queued review round"}`) : ["- No rounds queued."]),
     "",
-    "## 10-minute run of show",
+    "## Proposed 10-minute agenda",
     ...practiceRunOfShow(ordered.length),
     "",
     "## Questions for every round",
-    "- What did the event line leave out that the VOD shows?",
+    "- At the first recorded anchor, what setup does the VOD show that the event line omits?",
     "- What was the first duel or utility exchange, and was it traded?",
-    "- What single adjustment would you rehearse, and who owns it?",
+    "- What one adjustment would you rehearse, who owns it, and what is the success check next rep?",
     "",
     "## Round notes",
     "",
@@ -309,14 +372,15 @@ function practiceBlockMarkdown() {
     lines.push(`- Team: ${teamName(it.team || "—")} · Map: ${mapName(it.map || "—")} · Side: ${sideLabel(it.side || "attack")} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
     if (it.title) lines.push(`- Detail: ${it.title}`);
     for (const r of it.reasons) lines.push(`- Record: ${r}`);
-    lines.push(`- Question: ${roundReviewQuestion(it)}`);
-    lines.push("- What I saw:", "", "- Counter / rehearsal:", "", "- Owner:", "");
+    lines.push(`- Question for the VOD: ${roundReviewQuestion(it)}`);
+    lines.push("- VOD in/out: ____ / ____ (coach-filled; round-clock anchors are not video timestamps).");
+    lines.push("- Observation:", "", "- Repeat / change:", "", "- Owner:", "", "- Success check:", "");
   });
   lines.push(
     "## Close the block",
     "- Rehearse:",
     "- Owner:",
-    "- Next check:",
+    "- Success check:",
     "",
     "## Limits carried with every round",
     "- Utility marks are the caster's position at activation, not the deployed object's position or landing point.",
@@ -345,7 +409,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 1800);
+  toast._t = setTimeout(() => el.classList.remove("show"), String(msg).length > 60 ? 3200 : 1800);
 }
 
 function colorOf(layer) {
@@ -455,17 +519,17 @@ function renderPriority() {
   if (!el) return;
   if (!BRIEFING) {
     el.innerHTML = `<div class="priority-empty">Scout reads load with the findings data. Open <button type="button" class="link-btn" data-priority-goto="utility">Utility map</button> to inspect cast origins.</div>`;
-    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); });
+    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility", { push: true }); window.scrollTo(0, 0); });
     return;
   }
   const rows = [BRIEFING.featured, ...(BRIEFING.top || [])].filter(Boolean);
   const wanted = state.side === "attack" ? ["attack_plant_rate", "attack_win_rate"] : ["defense_retake_rate", "defense_win_rate"];
   let f = null;
   for (const m of wanted) { f = rows.find((x) => x.team === state.team && x.map === state.map && x.metric === m); if (f) break; }
-  if (!f) f = rows.find((x) => x.team === state.team && x.map === state.map);
+  if (!f) f = rows.find((x) => x.team === state.team && x.map === state.map && x.side === state.side);
   if (!f) {
     el.innerHTML = `<div class="priority-empty">No graded opponent brief for ${esc(teamName(state.team))} on ${esc(mapName(state.map))} ${esc(state.side)} yet. <button type="button" class="link-btn" data-priority-goto="utility">Check utility cast origins →</button></div>`;
-    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); });
+    el.querySelector("[data-priority-goto]")?.addEventListener("click", () => { syncUtilityFromScout(); setView("utility", { push: true }); window.scrollTo(0, 0); });
     return;
   }
   const o = f.observed, b = f.baseline, g = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
@@ -481,7 +545,7 @@ function renderPriority() {
     <div class="pr-note">${esc(f.sampleLabel || "")}${f.evidence?.label ? ` · ${esc(f.evidence.label)}` : ""}. A review target, not a prediction.</div>
   </div>`;
   const open = $("#priority-open");
-  if (open) open.addEventListener("click", () => { MODAL = { kind: "briefing", finding: f, view: "all" }; renderModal(); });
+  if (open) open.addEventListener("click", () => openBriefing(f));
   const add = $("#priority-add");
   if (add) add.addEventListener("click", () => queueAddFinding(f));
 }
@@ -626,7 +690,7 @@ function renderLayers() {
     const sk = state.side === "attack" ? "attacker" : "defender";
     const grid = t.markers?.[`${sk}:${l.key}`] || {};
     const count = Object.values(grid).reduce((s, v) => s + v, 0);
-    return `<button type="button" class="layer ${l.key === state.layer ? "on" : ""}" data-layer="${l.key}">
+    return `<button type="button" class="layer ${l.key === state.layer ? "on" : ""}" data-layer="${l.key}" aria-pressed="${l.key === state.layer}">
       <span class="dot" style="background:${l.color}"></span>${esc(l.label)}<span class="cnt">${count}</span></button>`;
   }).join("");
   $("#layer-list").querySelectorAll(".layer").forEach((b) => b.addEventListener("click", () => {
@@ -1125,6 +1189,21 @@ function briefingSubset(f, view) {
   return rows;
 }
 
+function setModalInert(on) {
+  document.querySelectorAll(".topbar, main, .foot").forEach((el) => { el.inert = on; });
+}
+function showModal(modal) {
+  if (!modal) return;
+  modal.hidden = false;
+  document.body.style.overflow = "hidden";
+  setModalInert(true);
+}
+function hideModal(modal) {
+  if (modal) modal.hidden = true;
+  document.body.style.overflow = "";
+  setModalInert(false);
+}
+
 function renderBriefingModal() {
   const modal = $("#rounds-modal");
   const f = MODAL.finding;
@@ -1157,18 +1236,17 @@ function renderBriefingModal() {
       <div class="res ${r.won ? "won" : "lost"}">${r.won ? "WON" : "LOST"}</div>
     </div>`;
   }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;
-  modal.hidden = false;
-  document.body.style.overflow = "hidden";
+  showModal(modal);
 }
 
 function renderModal() {
   const modal = $("#rounds-modal");
   if (!modal) return;
-  if (!MODAL) { modal.hidden = true; return; }
+  if (!MODAL) { hideModal(modal); return; }
   if (MODAL.kind === "briefing") { renderBriefingModal(); return; }
   const evEl = $("#modal-evidence");
   if (evEl) { evEl.hidden = true; evEl.innerHTML = ""; }
-  if (!FINDING) { modal.hidden = true; return; }
+  if (!FINDING) { hideModal(modal); return; }
   const L = FINDING.lotus;
   const site = MODAL.site;
   const comp = L.comparison;
@@ -1238,6 +1316,7 @@ function renderModal() {
   }
   modal.hidden = false;
   document.body.style.overflow = "hidden";
+  setModalInert(true);
 }
 
 function openRounds(site, view = "all") {
@@ -1261,8 +1340,7 @@ function openBriefing(f) {
 function closeRounds() {
   MODAL = null;
   const modal = $("#rounds-modal");
-  if (modal) modal.hidden = true;
-  document.body.style.overflow = "";
+  hideModal(modal);
   if (modalReturnFocus && modalReturnFocus.isConnected && typeof modalReturnFocus.focus === "function") modalReturnFocus.focus();
   modalReturnFocus = null;
 }
@@ -1271,12 +1349,13 @@ function bindModal() {
   const modal = $("#rounds-modal");
   if (!modal) return;
   $("#modal-close").addEventListener("click", closeRounds);
-  modal.querySelector("[data-close]").addEventListener("click", closeRounds);
+  const backdrop = modal.querySelector("[data-close]");
+  if (backdrop) backdrop.addEventListener("click", closeRounds);
   document.addEventListener("keydown", (e) => {
     if (modal.hidden) return;
     if (e.key === "Escape") { closeRounds(); return; }
     if (e.key !== "Tab") return;
-    const focusables = [...modal.querySelectorAll('button:not([disabled]):not(.modal-backdrop), a[href], select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+    const focusables = [...modal.querySelectorAll('button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
     if (!focusables.length) return;
     const first = focusables[0], last = focusables[focusables.length - 1];
     const active = document.activeElement;
@@ -1310,6 +1389,11 @@ function renderBrief(t, side) {
 
 function renderHeader(t, side) {
   const mapName = DATA.maps[state.map].name;
+  document.querySelectorAll("#side-seg button").forEach((b) => {
+    const on = b.dataset.side === side;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   $("#title").innerHTML = `${esc(teamName(state.team))} <span class="on">on</span> ${esc(mapName)}`;
   const sideRounds = side === "attack" ? t.attack.rounds : t.defense.rounds;
   $("#subline").textContent = `${sideRounds} ${side} rounds · ${t.games} games in sample · ${t.rounds} total rounds on this map`;
@@ -1622,7 +1706,11 @@ function renderUtility() {
   const abs = utilAbilities(U.team, U.map, U.side, U.agent).sort((a, b) => (TACTICS.utility[U.team][U.map][U.side][U.agent][b].casts - TACTICS.utility[U.team][U.map][U.side][U.agent][a].casts));
   setSelect(abSel, abs.map((a) => [a, `${abilityLabel(a)} · ${TACTICS.utility[U.team][U.map][U.side][U.agent][a].casts} casts`]), U.ability);
   if (bucketSel) bucketSel.value = U.bucket;
-  document.querySelectorAll("#u-side button").forEach((b) => b.classList.toggle("on", b.dataset.side === U.side));
+  document.querySelectorAll("#u-side button").forEach((b) => {
+    const on = b.dataset.side === U.side;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   const slice = utilSlice();
   if (!slice) return;
   const filtered = filterUtility(slice, U.bucket, U.cell);
@@ -1667,7 +1755,7 @@ function renderUtility() {
   // leaderboard
   const board = buildLeaderboard(U.team, U.map, U.side, U.bucket);
   $("#u-board-unit").textContent = `${board.length} abilities · ${BUCKET_LABEL[U.bucket]}`;
-  $("#u-leaderboard").innerHTML = board.length ? board.slice(0, 24).map((row) => `<button type="button" class="lrow ${row.agent === U.agent && row.ability === U.ability ? "on" : ""}" data-u-agent="${esc(row.agent)}" data-u-ability="${esc(row.ability)}">
+  $("#u-leaderboard").innerHTML = board.length ? board.slice(0, 24).map((row) => `<button type="button" class="lrow ${row.agent === U.agent && row.ability === U.ability ? "on" : ""}" data-u-agent="${esc(row.agent)}" data-u-ability="${esc(row.ability)}" aria-pressed="${row.agent === U.agent && row.ability === U.ability}">
       <span class="dot" style="background:${GROUP_COLOR[row.group] || "#85938c"}"></span>
       <span class="nm">${esc(abilityLabel(row.ability))}<small>${esc(titleCase(row.agent))} · ${esc(row.group)}</small></span>
       <span class="cv">${row.casts} casts</span>
@@ -1808,8 +1896,16 @@ function renderWeapons() {
   if (!teamSel) return;
   setSelect(teamSel, weaponTeamList().map((t) => [t, teamName(t) + (t === "Cloud9" ? " (self)" : "")]), W.team);
   setSelect(mapSel, weaponMapList(W.team).map((m) => [m, mapName(m)]), W.map);
-  document.querySelectorAll("#w-side button").forEach((b) => b.classList.toggle("on", b.dataset.side === W.side));
-  document.querySelectorAll("#w-weapon button").forEach((b) => b.classList.toggle("on", b.dataset.weapon === W.weapon));
+  document.querySelectorAll("#w-side button").forEach((b) => {
+    const on = b.dataset.side === W.side;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  document.querySelectorAll("#w-weapon button").forEach((b) => {
+    const on = b.dataset.weapon === W.weapon;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   const slice = weaponSlice();
   const mn = mapName(W.map), tn = teamName(W.team), wl = WEAPON_LABEL[W.weapon] || W.weapon;
   const filterLine = `Weapon engagements · ${tn} · ${mn} · ${sideLabel(W.side)} · ${wl}`;
@@ -1908,6 +2004,7 @@ function renderQueueView() {
   const empty = $("#q-empty"), list = $("#q-list");
   if (!empty || !list) return;
   updateQueueCount();
+  updateShareNote();
   const summary = $("#q-summary");
   if (!QUEUE.length) {
     empty.hidden = false; list.innerHTML = "";
@@ -1959,11 +2056,16 @@ function renderQueueView() {
 }
 
 /* ================= routing, hash, controls ================= */
-function setView(view) {
+function setView(view, opts = {}) {
   if (!VIEWS.includes(view)) view = "scout";
+  const changed = state.view !== view;
   state.view = view;
   document.querySelectorAll("[data-view-panel]").forEach((el) => { el.hidden = el.dataset.viewPanel !== view; });
-  document.querySelectorAll("#mainnav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  document.querySelectorAll("#mainnav button").forEach((b) => {
+    const on = b.dataset.view === view;
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   if (view === "scout") render();
   else if (view === "utility") renderUtility();
   else if (view === "weapons") renderWeapons();
@@ -1971,9 +2073,9 @@ function setView(view) {
   else if (view === "self") renderFinding();
   else if (view === "methods") { renderBriefing(); renderBacktest(); }
   updateQueueCount();
-  syncHash();
+  syncHash(opts.push && changed ? "push" : "replace");
 }
-function syncHash() {
+function syncHash(mode = "replace") {
   try {
     const q = new URLSearchParams();
     q.set("view", state.view);
@@ -1985,8 +2087,11 @@ function syncHash() {
     } else if (state.view === "weapons") {
       q.set("w_team", W.team); q.set("w_map", W.map); q.set("w_side", W.side); q.set("w_weapon", W.weapon);
     }
-    history.replaceState(null, "", "#" + q.toString());
-  } catch {}
+    const nextHash = "#" + q.toString();
+    if (mode === "push" && nextHash !== location.hash) history.pushState(null, "", nextHash);
+    else if (nextHash !== location.hash) history.replaceState(null, "", nextHash);
+    LAST_HASH = location.hash;
+  } catch { LAST_HASH = location.hash; }
 }
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -2157,7 +2262,8 @@ function bindTacticsControls() {
   if (qshare) qshare.addEventListener("click", async () => {
     if (!QUEUE.length) { toast("Add rounds before sharing"); return; }
     const url = queueShareUrl();
-    try { await navigator.clipboard.writeText(url); toast(`Review link copied · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"}`); }
+    const lenNote = url.length > 4000 ? ` · ${url.length.toLocaleString()} chars` : "";
+    try { await navigator.clipboard.writeText(url); toast(`Review link copied · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"}${lenNote}`); }
     catch { window.prompt("Copy this review link", url); }
   });
   const qcl = $("#q-clear");
@@ -2169,29 +2275,38 @@ function bindTacticsControls() {
   });
   // nav & links
   document.querySelectorAll("#mainnav button").forEach((btn) => btn.addEventListener("click", () => {
-    setView(btn.dataset.view);
+    setView(btn.dataset.view, { push: true });
     if (btn.dataset.view !== "scout") window.scrollTo(0, 0);
   }));
   document.addEventListener("click", (ev) => {
     const goto = ev.target.closest("[data-goto]");
-    if (goto) { setView(goto.dataset.goto); window.scrollTo(0, 0); }
+    if (goto) { setView(goto.dataset.goto, { push: true }); window.scrollTo(0, 0); }
   });
   const slink = $("#scout-utility-link");
-  if (slink) slink.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); window.scrollTo(0, 0); });
-  window.addEventListener("hashchange", () => {
-    const h = new URLSearchParams(location.hash.slice(1));
-    if (h.get("queue")) { const n = hydrateQueueFromHash(h); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); renderQueueView(); }
-    if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); keepDeepLink(h); return; }
-    if (!h.get("view") && h.get("briefing")) { setView("methods"); keepDeepLink(h); return; }
-    readHash();
-    const teamSel = $("#team-sel");
-    if (teamSel && DATA?.teams?.[state.team]) teamSel.value = state.team;
-    populateMaps();
-    document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
-    setView(state.view);
-    if (h.get("finding") === "lotus-b") { openRounds("B", "all"); keepDeepLink(h); }
-    if (h.get("briefing")) keepDeepLink(h);
-  });
+  if (slink) slink.addEventListener("click", () => { syncUtilityFromScout(); setView("utility", { push: true }); window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", onLocationChange);
+  window.addEventListener("popstate", onLocationChange);
+}
+function onLocationChange() {
+  if (location.hash === LAST_HASH) return;
+  LAST_HASH = location.hash;
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("queue")) { sharedQueueToast(hydrateQueueFromHash(h)); renderQueueView(); }
+  if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); keepDeepLink(h); return; }
+  if (!h.get("view") && h.get("briefing")) { setView("methods"); keepDeepLink(h); return; }
+  readHash();
+  const teamSel = $("#team-sel");
+  if (teamSel && DATA?.teams?.[state.team]) teamSel.value = state.team;
+  populateMaps();
+  if (!LAYERS[state.side].some((l) => l.key === state.layer)) state.layer = state.side === "attack" ? "plant" : "opp_plant";
+  document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
+  setView(state.view);
+  if (h.get("finding") === "lotus-b") { openRounds("B", "all"); keepDeepLink(h); }
+  if (h.get("briefing")) {
+    keepDeepLink(h);
+    const el = $("#briefing");
+    if (el && !el.hidden) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
+  }
 }
 function keepDeepLink(h) {
   try {
@@ -2199,7 +2314,7 @@ function keepDeepLink(h) {
     let changed = false;
     if (h.get("finding") === "lotus-b") { q.set("finding", "lotus-b"); changed = true; }
     if (h.get("briefing")) { q.set("briefing", h.get("briefing")); changed = true; }
-    if (changed) history.replaceState(null, "", "#" + q.toString());
+    if (changed) { history.replaceState(null, "", "#" + q.toString()); LAST_HASH = location.hash; }
   } catch {}
 }
 
@@ -2228,7 +2343,7 @@ async function init() {
   TACTICS = await optionalData("data/tactics.json");
   QUEUE = loadQueue();
   const hashQueue = new URLSearchParams(location.hash.slice(1));
-  if (hashQueue.get("queue")) { const n = hydrateQueueFromHash(hashQueue); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); }
+  if (hashQueue.get("queue")) sharedQueueToast(hydrateQueueFromHash(hashQueue));
   updateQueueCount();
   $("#scope-series").textContent = DATA.meta.series;
   $("#scope-maps").textContent = DATA.meta.maps;
