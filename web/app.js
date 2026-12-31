@@ -351,7 +351,7 @@ function renderKpis(t, side) {
       kpi("Attack win rate", pct(a.winRate), "", `<b>${a.wins}W</b> of <b>${a.rounds}</b>${c9line}`, "hot"),
       kpi("Plant rate", pct(a.plantRate), "", `<b>${a.plants}</b> plants · avg <b>${num(a.avgPlantTime)}s</b>`, "warn"),
       kpi("Post-plant win", pct(a.postPlantRate), "", `<b>${a.postPlantWins ?? Math.round((a.postPlantRate || 0) * a.plants)}W</b> of <b>${a.plants}</b> plants`, "cool"),
-      kpi("First-blood rate", pct(sfb.rate), "", `<b>${sfb.got}</b> first kills in <b>${sfb.rounds}</b> rounds · wins <b>${pct(fb.winAfterGot)}</b> after FK`, ""),
+      kpi("First-blood rate", pct(sfb.rate), "", `<b>${sfb.got}</b> first kills in <b>${sfb.rounds}</b> attack rounds`, ""),
     ].join("");
   } else {
     const d = t.defense;
