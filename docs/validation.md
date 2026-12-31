@@ -255,14 +255,14 @@ Both runs passed on 2026-12-31 after the R13 revision, in headless Google Chrome
 - self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
 - default-scout worked example: the NRG on Lotus attack card shows `Worked example: 5 defensive rounds`, the R11 3v1 line and `not an automatic recommendation`; its `Open the 5-round queue` link equals the generated queue token and opens the five-round queue in a fresh context;
 - weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
-- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order comparison A (5v4), comparison B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order comparison A (5v4), comparison B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `#q-practice` downloads a 5-round practice block with `Start with these three`, blank `What I saw / What I would change / Owner` fields and the limits, committed as [`docs/examples/sightline-practice-block.md`](examples/sightline-practice-block.md); `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
 - mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
 - no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
 
 
 Separate Playwright checks on the R13 build verified the R10–R13 hardening beyond the coach-flow test: optional data failures degrade independently; switching team keeps the selected defense side; `#finding=lotus-b` stays open across a reload with focus on the close button; the modal traps Tab, closes on Escape and clears body overflow; a `hashchange` updates the team, map and side controls; a second utility add reports `No new rounds added · all 22 matching rounds already in queue`; `Select top bin 23,24` sets the cell filter; and `Review all 14 lost B-site rounds →` opens the LOST modal with the add-all-14 action.
 
-`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if the Markdown, queue JSON, `web/worked-case.js` entry data or the short `web/worked-review.html` redirect drifts. The five queued rounds follow stated pick rules, not a ranked model output:
+`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if the Markdown, queue JSON, `web/worked-case.js` entry data or the short `web/worked-review.html` redirect drifts. The five queued rounds follow stated pick rules, not a ranked model output. A separate post hoc coverage check (`python3 pipeline/queue_coverage.py --check`, results in [`docs/examples/nrg-lotus-queue-coverage.md`](examples/nrg-lotus-queue-coverage.md)) compares the queue with a random five-round draw: the queue watches 5 of 30 rounds (16.7%) and covers 5 of 7 rounds named by the stated categories (71.4%), including 4 of 6 rare-state rounds; a random draw averages 1.17 targets and matches five with exact probability 0.0147% (21 of 142,506). This is not preregistered and not a coaching-impact measure.
 
 - R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2). R11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); the comparison matches site, game and lead size, not total alive or economy.
 - R15: the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A), from the 2025-08-30 game.
@@ -270,15 +270,19 @@ Separate Playwright checks on the R13 build verified the R10–R13 hardening bey
 
 The script now also rebuilds the five-round timeline table from GRID event timestamps relative to freeze end, rounded down to the whole second. It asserts that pre-plant kill counts agree with the event-replayed alive counts at the plant and that no queued round has a revive or reversal. R15 has one Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is shown separately and not counted as an enemy kill. The text states the R11 sequence explicitly (3v2 at plant, 3v1 at 0:46, then Ethan killed OXY, v1c and mitch at 0:53, 1:05 and 1:16) and calls Rounds 6 and 9 no-plant contrasts rather than experimental controls.
 
-Final 2026-12-31 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_case.py`):
+Final 2027-01-01 R14 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_case.py` and `python3 pipeline/queue_coverage.py`):
 
 | File | SHA-256 |
 |---|---|
-| `docs/examples/nrg-lotus-defensive-review.md` | `d78e178e3377e9204df7e78091b1fb343d0c18b17ef86eeeed57d813349a572f` |
+| `docs/examples/nrg-lotus-defensive-review.md` | `4ec89fca7b919b9f87a5caf0f7b46630286c7c7a4a86654dce259592ccf157b5` |
+| `docs/examples/nrg-lotus-queue-coverage.md` | `b5467782f44b471125d485bb56d68a9693cb2573eca105834c257fe5ededbef9` |
+| `docs/examples/sightline-practice-block.md` | `26e293bd938cd1c97c7bb6a776bfa9bc6e5b7361d42fa7874207f01406a3e3ce` |
 | `pipeline/fixtures/nrg-lotus-defense-queue.json` | `054ce1b7afc0d9e8cdf46f777bafe6eef22f93db762451ec00e498511ddbc0bc` |
+| `pipeline/fixtures/nrg-lotus-queue-coverage.json` | `831e7f28e751399584e5be80a8f9ed234646dfeb8d3c071231bc650be9ed43ac` |
 | `web/worked-case.js` | `dce635dca319f7720efb9169c519ff67ebce5cd845ad8d8e41fe9bc33ee87df3` |
 | `web/worked-review.html` | `a2271fcafc6da85748c1aada62d7c30972a798fcdfd770f8212ba5050954eca9` |
-| `pipeline/nrg_lotus_case.py` | `e683539afd6314880e68058588d313077be4822df50b4706db7409690e0b876b` |
+| `pipeline/nrg_lotus_case.py` | `bec7fb376010a59ecbe0f8b3e147c72bf2b5fee8fcfb7a81c4f8812d0e2c74d4` |
+| `pipeline/queue_coverage.py` | `be60f280e2539c490e410a5ed7d144c52d6083e7988dde8f95ba7e850a8d1859` |
 
 The defensive review states counts and feed-recorded event times only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, the observed player-count and site splits, and the five queued timelines. It makes no causal claim, does not estimate time saved and has not been validated by a coach.
 
@@ -287,7 +291,19 @@ The defensive review states counts and feed-recorded event times only: 30 NRG Lo
 
 On 2026-12-31, after no human coach was available, an external general model (StepFun `step-5`) role-played a Cloud9 analyst in a fresh headless Chrome profile against the live app. The harness sent the model only visible page text and a numbered list of visible controls, then executed the action the model returned (click, select, fill, press or finish). It did not expose source code, expected answers or hidden state. This was a model rollout and usability smoke test, not a human coach study, not a timed baseline and not validation from Cloud9 or any analyst.
 
-The valid run (`step5_run3`) completed all five tasks in 23 actions:
+### All harness runs
+
+The harness was run three times on the same live build family; reporting only the completed run would cherry-pick the record. The first two runs are failures that led to fixes.
+
+| Run | Start (CST) | Turn count | Terminal state | Queue | What happened |
+|---|---|---:|---|---|---|
+| `step5_run1` | 2026-12-31 23:46 | 40 actions | max steps, no finish | 46 unique | Hit modal overlay click timeouts; could not find a control to add all 14 lost B-site rounds, so reported the task incomplete. Led to R11. |
+| `step5_run2` | 2026-12-31 23:52 | 45 turns, 26 valid actions | parse errors, no final answer accepted | 50 unique, 17,837-byte Markdown | Completed the tasks then hit finish, but `max_tokens=1400` truncated the final JSON answer; later turns returned empty or invalid JSON. Led to harness `max_tokens=4500` and modal-backdrop filtering. |
+| `step5_run3` | 2026-12-31 23:59 | 22 actions + finish | finish accepted | 50 unique, 17,837-byte Markdown | Valid run summarized below; no app or harness errors. |
+
+The harness, prompts, raw step logs (`steps.json`, `transcript.md`) and downloaded Markdown for all runs are in `_deliverables/blind_test/` in the task workspace, outside this public repository. Action count excludes the finish turn in run 3; the earlier summary line of 23 actions includes it.
+
+The valid run (`step5_run3`) completed all five tasks in 22 actions plus finish (23 turns):
 
 - found the NRG Lotus attack plant comparison (27/30, 90.0% vs 76/104, 73.1%, grade B) and described it as a direction for review, not a proven exploit;
 - isolated the four Vyse Razorvine rounds in cell (23, 24);

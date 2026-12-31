@@ -193,7 +193,7 @@ function queueMarkdown() {
   const lines = [
     "# Sightline review queue",
     "",
-    `Generated ${new Date().toISOString().slice(0, 10)} · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"} · 2025 VCT Americas GRID sample`,
+    `Generated ${todayLocal()} · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"} · 2025 VCT Americas GRID sample`,
     "",
     "## Coverage in this queue",
     ...(Object.keys(byTeam).length ? Object.entries(byTeam).map(([k, v]) => {
@@ -227,6 +227,61 @@ function queueMarkdown() {
   });
   return lines.join("\n");
 }
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function practiceBlockMarkdown() {
+  const ordered = [...QUEUE].sort(compareQueueOrder);
+  const first = ordered.slice(0, 3);
+  const lines = [
+    "# Sightline practice block",
+    "",
+    `Generated ${todayLocal()} · ${ordered.length} round${ordered.length === 1 ? "" : "s"} · 2025 VCT Americas GRID sample`,
+    "",
+    "This is a review agenda built from GRID round records. It points to round IDs and event lines; it does not contain video clips.",
+    "",
+    "## Session frame",
+    "- Watch the rounds in this order; use the questions and blank fields to record what the VOD adds.",
+    "- Sightline supplies the shortlist and recorded events, not the counter or the coaching call.",
+    "",
+    "## Start with these three",
+    ...(first.length ? first.map((it, i) => `${i + 1}. ${it.date} · ${it.series} · G${it.game} R${it.round} — ${it.title || it.reasons[0] || "queued review round"}`) : ["- No rounds queued."]),
+    "",
+    "## Questions for every round",
+    "- What did the event line leave out that the VOD shows?",
+    "- What was the first duel or utility exchange, and was it traded?",
+    "- What single adjustment would you rehearse, and who owns it?",
+    "",
+    "## Round notes",
+    "",
+  ];
+  if (!ordered.length) lines.push("_No rounds queued._", "");
+  ordered.forEach((it, i) => {
+    lines.push(`### ${i + 1}. ${it.date} · ${it.series} · Game ${it.game} Round ${it.round}`);
+    lines.push(`- Round id: ${it.id}`);
+    lines.push(`- Team: ${teamName(it.team || "—")} · Map: ${mapName(it.map || "—")} · Side: ${sideLabel(it.side || "attack")} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
+    if (it.title) lines.push(`- Detail: ${it.title}`);
+    for (const r of it.reasons) lines.push(`- Record: ${r}`);
+    lines.push("- What I saw:", "", "- What I would change:", "", "- Owner:", "");
+  });
+  lines.push(
+    "## Close the block",
+    "- Rehearse:",
+    "- Owner:",
+    "- Next check:",
+    "",
+    "## Limits carried with every round",
+    "- Utility marks are the caster's position at activation, not the deployed object's position or landing point.",
+    "- Operator and Odin rows are observed kills and damage events only. The feed has no buy-phase inventory, purchases or uneventful holds.",
+    "- Self-scout and defensive-review rows are review targets from descriptive or exploratory records, not causal claims.",
+    "- No human coach has reviewed or timed this block; this is a practice-planning export, not a time-saved estimate.",
+    "",
+  );
+  return lines.join("\n");
+}
+
 function downloadText(filename, text, mime = "text/markdown") {
   const blob = new Blob([text], { type: mime });
   const a = document.createElement("a");
@@ -2048,6 +2103,8 @@ function bindTacticsControls() {
   // queue actions
   const qdl = $("#q-download");
   if (qdl) qdl.addEventListener("click", () => { downloadText("sightline-review-queue.md", queueMarkdown()); toast("Review queue downloaded"); });
+  const qpb = $("#q-practice");
+  if (qpb) qpb.addEventListener("click", () => { downloadText("sightline-practice-block.md", practiceBlockMarkdown()); toast("Practice block downloaded"); });
   const qcp = $("#q-copy");
   if (qcp) qcp.addEventListener("click", async () => { try { await navigator.clipboard.writeText(queueMarkdown()); toast("Review queue copied"); } catch { toast("Select the page text to copy"); } });
   const qshare = $("#q-share");

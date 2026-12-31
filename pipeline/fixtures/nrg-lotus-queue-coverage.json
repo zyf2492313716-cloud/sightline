@@ -1,0 +1,89 @@
+{
+  "note": "Post hoc coverage of the stated pick rules; not preregistered and not a coaching-impact estimate.",
+  "roundsInCase": 30,
+  "queueSize": 5,
+  "roundReductionPct": 83.3,
+  "targetRounds": 7,
+  "targetHits": 5,
+  "targetRecallPct": 71.4,
+  "randomExpectedTargetHits": 1.17,
+  "randomPAtLeastTargetHits": 0.00014736221632773356,
+  "rareTargetRounds": 6,
+  "rareTargetHits": 4,
+  "rareTargetRecallPct": 66.7,
+  "randomPAtLeastRareHits": 0.0025683129131404995,
+  "targets": [
+    {
+      "id": "2748746-67293f23-r10",
+      "label": "2025-01-18 G2 R10",
+      "category": "behind_win",
+      "categoryLabel": "behind at plant, won",
+      "queued": false
+    },
+    {
+      "id": "2748746-67293f23-r11",
+      "label": "2025-01-18 G2 R11",
+      "category": "ahead_loss",
+      "categoryLabel": "ahead at plant, lost",
+      "queued": true
+    },
+    {
+      "id": "2748746-67293f23-r4",
+      "label": "2025-01-18 G2 R4",
+      "category": "same_site_control",
+      "categoryLabel": "same-game C-site lead control",
+      "queued": true
+    },
+    {
+      "id": "2748746-67293f23-r6",
+      "label": "2025-01-18 G2 R6",
+      "category": "no_plant",
+      "categoryLabel": "no plant",
+      "queued": true
+    },
+    {
+      "id": "2748746-67293f23-r9",
+      "label": "2025-01-18 G2 R9",
+      "category": "no_plant",
+      "categoryLabel": "no plant",
+      "queued": true
+    },
+    {
+      "id": "2775953-8eea6ab2-r18",
+      "label": "2025-03-21 G1 R18",
+      "category": "no_plant",
+      "categoryLabel": "no plant",
+      "queued": false
+    },
+    {
+      "id": "2843069-876e4568-r15",
+      "label": "2025-08-30 G3 R15",
+      "category": "behind_win",
+      "categoryLabel": "behind at plant, won",
+      "queued": true
+    }
+  ],
+  "queuedIds": [
+    "2748746-67293f23-r11",
+    "2748746-67293f23-r4",
+    "2748746-67293f23-r6",
+    "2748746-67293f23-r9",
+    "2843069-876e4568-r15"
+  ],
+  "missingTargets": [
+    {
+      "id": "2748746-67293f23-r10",
+      "label": "2025-01-18 G2 R10",
+      "category": "behind_win",
+      "categoryLabel": "behind at plant, won",
+      "queued": false
+    },
+    {
+      "id": "2775953-8eea6ab2-r18",
+      "label": "2025-03-21 G1 R18",
+      "category": "no_plant",
+      "categoryLabel": "no plant",
+      "queued": false
+    }
+  ]
+}

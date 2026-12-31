@@ -326,7 +326,9 @@ def render_md(rows, items, token, timelines):
 
 Across the three 2025 VCT Americas series where Cloud9 defended Lotus against NRG, Cloud9 won 11 of 30 defensive rounds. Ten of those 11 wins came after NRG had planted. One came in a round without a plant.
 
-Most of the sample is post-plant defence: 10 wins and 17 losses after the spike went down. "Stop the plant" covers one of the 11 wins. Player count at the plant separates the outcomes: Cloud9 won 6 of 7 rounds with a one-player lead, 2 of 6 even rounds and 2 of 14 rounds when behind.
+Read these as observed, unadjusted counts: 30 rounds across three 2025 series, with no economy, agent or utility matching and no human-coach or time-saved validation. The player-count cells are small and descriptive.
+
+Most of the sample is post-plant defence: 10 wins and 17 losses after the spike went down. "Stop the plant" covers one of the 11 wins. Player count at the plant separates the outcomes: Cloud9 won 6 of 7 rounds with a one-player lead, 2 of 6 even rounds and 2 of 14 rounds when behind (n = 7, 6 and 14).
 
 Round 11 is a useful review target because the lead changed after the plant. Cloud9 reached the C plant at 3v2, then went up 3v1 at 0:46 when v1c killed FNS. The remaining NRG player, Ethan, then killed OXY at 0:53, v1c at 1:05 and mitch at 1:16. Cloud9 lost from 3v1.
 
@@ -388,6 +390,10 @@ Five rounds are queued in that order. The pick rules were written before any VOD
 |---|---|---|---|---|
 {chr(10).join(picked_rows)}
 
+### What the five-round queue covers
+
+The queue watches 5 of 30 rounds (16.7%), leaving 25 unwatched. Against the seven rounds named by the four review categories above, it covers 5 of 7 (71.4%), including 4 of 6 ahead-loss, behind-win and no-plant rounds. A random five-round draw averages 1.17 of the seven targets; the exact chance of covering at least five is 0.0147% (21 of 142,506 draws). This is a post hoc coverage check of the stated pick rules, not a preregistered outcome, proof of coaching value or a time-saved estimate. See [the coverage report](nrg-lotus-queue-coverage.md); reproduce with `python3 pipeline/queue_coverage.py --check`.
+
 ### What the event record shows
 
 Clocks are seconds after the end of freeze time, taken from GRID event timestamps and rounded down to the whole second. Kill counts are `player-killed-player` events by team: C9–NRG. None of these five rounds has a revive or reversal in the feed. Round 15 also has a Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is listed separately and not counted as an enemy kill.
@@ -420,7 +426,7 @@ These are VOD prompts. They are not claims that one action caused the result.
 - **Alive counts are event-replayed.** They come from kills, self/team kills, revives, reversals and abnormals before the plant; they do not describe spacing or utility.
 - **The comparison is not fully matched.** Round 4 plants at 5v4 and Round 11 at 3v2: site, game and the one-player margin match, total players alive, economy, agents and utility do not.
 - **Timeline clocks are feed-derived.** They are GRID event timestamps relative to the end of freeze time, rounded down to the whole second, not broadcast clock overlays. Kill counts are player-kills events; no revive or reversal occurs in the five queued rounds.
-- **Not a validated coach workflow.** No external coach has reviewed or timed this queue; the case shows the review target the event record surfaces, not measured time saved or confirmed impact.
+- **Not a validated coach workflow.** No human coach has reviewed or timed this queue; the separate model-run usability check in `docs/validation.md` is not coach validation. The case shows the review target the event record surfaces, not measured time saved or confirmed impact.
 
 ## Reproduce
 

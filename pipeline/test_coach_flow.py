@@ -248,6 +248,14 @@ def run(base_url, shots_dir=None):
           return [...items].sort(compareQueueOrder).map((x) => x.id);
         }""")
         assert order == ["b", "f", "a", "e", "d", "c"], order
+        with page3.expect_download() as pb_info:
+            page3.click("#q-practice")
+        pb = pathlib.Path(pb_info.value.path()).read_text()
+        assert pb.startswith("# Sightline practice block\n"), pb[:60]
+        assert "5 rounds · 2025 VCT Americas GRID sample" in pb
+        assert pb.count("\n### ") == 5, pb.count("\n### ")
+        assert "## Start with these three" in pb and "What I saw:" in pb and "What I would change:" in pb and "Owner:" in pb
+        assert "3v1 at 0:46" in pb and "defused at 1:27" in pb and "No human coach has reviewed" in pb
         assert not err3, err3
         ctx3.close()
 
@@ -316,7 +324,7 @@ def main():
     finally:
         if server:
             server.shutdown()
-    print(f"coach flow checks passed against {base_url}: 30 rounds / 34 reasons / share round-trip / markdown / mobile 390 / worked case queue")
+    print(f"coach flow checks passed against {base_url}: 30 rounds / 34 reasons / share round-trip / markdown / practice block / mobile 390 / worked case queue")
 
 
 if __name__ == "__main__":
