@@ -210,4 +210,21 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .rrow .res.won{background:#1e301c;color:var(--lime)}
 .rrow .res.lost{background:#332019;color:#ff9a7a}
 .rrow.opp{opacity:.82}
-@media (max-width:900px){.finding-practice{grid-template-columns:1fr}.finding-sites{grid-template-columns:1fr}.finding-state .fs-grid{grid-template-columns:1fr}.rrow{grid-template-columns:64px minmax(0,1fr) 64px}.rrow .rid{display:none}}
+.briefing:before{background:var(--amber)}
+.briefing .finding-kicker{color:var(--amber)}
+.briefing .finding-kicker .pulse{background:var(--amber);box-shadow:0 0 0 4px rgba(255,180,84,.13)}
+.briefing-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;border-top:1px solid #293528;padding-top:12px;margin-top:4px}
+.briefing-grid .pt{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--amber);text-transform:uppercase;margin-bottom:4px}
+.briefing-grid p{margin:0;font-size:12.5px;line-height:1.55;color:#d3dfd1}
+.briefing-grid .limits p{color:#a8b8ad;font-size:11.5px}
+.briefing-others{margin-top:12px;border-top:1px solid #293528;padding-top:10px}
+.briefing-others .bo-head{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:#a9bca6;text-transform:uppercase;margin-bottom:7px}
+.briefing-others .bo-row{display:grid;grid-template-columns:minmax(0,1.15fr) 80px 80px 64px auto;gap:9px;align-items:center;padding:7px 0;border-top:1px solid #222f24;font-size:11.5px;color:#c6d3c5}
+.briefing-others .bo-row b{color:#eef5e7;font-size:12px}
+.briefing-others .bo-row .mono{font-family:var(--mono);font-size:10px;color:#9fb39f}
+.briefing-others .bo-row button{font-family:var(--mono);font-size:9.5px;border:1px solid #3b4d36;background:#131d14;color:#d7e6cd;border-radius:4px;padding:4px 7px;cursor:pointer}
+.briefing-others .bo-row button:hover{border-color:var(--lime);color:var(--lime)}
+.briefing-others .bo-note{margin:6px 0 0;font-size:11px;line-height:1.5;color:#96a89a}
+.briefing-others .bo-inconclusive{margin-top:8px;padding-top:8px;border-top:1px dashed #2b3a2a;font-size:11px;line-height:1.5;color:#9aab9d}
+.briefing-others .bo-inconclusive b{color:#d6e2d4}
+@media (max-width:900px){.finding-practice,.briefing-grid{grid-template-columns:1fr}.briefing-others .bo-row{grid-template-columns:1fr 70px 70px}.briefing-others .bo-row button{grid-column:1 / -1;justify-self:start}.finding-sites{grid-template-columns:1fr}.finding-state .fs-grid{grid-template-columns:1fr}.rrow{grid-template-columns:64px minmax(0,1fr) 64px}.rrow .rid{display:none}}

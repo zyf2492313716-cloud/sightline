@@ -25,6 +25,7 @@ const state = { team: "NRG", map: "fracture", side: "attack", layer: "plant" };
 let DATA = null;
 let BACKTEST = null;
 let FINDING = null;
+let BRIEFING = null;
 let MODAL = null;
 let mapImgReady = false;
 
@@ -495,6 +496,81 @@ function renderFinding() {
   });
 }
 
+
+function briefingTitle(f) {
+  const mapName = DATA?.maps?.[f.map]?.name || f.map;
+  const o = f.observed;
+  if (f.metric === "attack_plant_rate") return `${esc(f.team)} plant ${esc(mapName)} in ${o.converted} of ${o.rounds} attack rounds.`;
+  if (f.metric === "defense_retake_rate") return `${esc(f.team)} win ${o.converted} of ${o.rounds} ${esc(mapName)} retakes.`;
+  if (f.metric === "attack_win_rate") return `${esc(f.team)} win ${o.converted} of ${o.rounds} ${esc(mapName)} attack rounds.`;
+  if (f.metric === "defense_win_rate") return `${esc(f.team)} win ${o.converted} of ${o.rounds} ${esc(mapName)} defense rounds.`;
+  return `${esc(f.team)} on ${esc(mapName)} · ${esc(f.label)}: ${o.converted} of ${o.rounds}.`;
+}
+
+function renderBriefing() {
+  const el = $("#briefing");
+  if (!el) return;
+  if (!BRIEFING || !BRIEFING.featured) { el.hidden = true; return; }
+  const f = BRIEFING.featured;
+  const o = f.observed, b = f.baseline;
+  const mapName = DATA?.maps?.[f.map]?.name || f.map;
+  const gap = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
+  const others = (BRIEFING.top || []).filter((c) => !(c.team === f.team && c.map === f.map && c.metric === f.metric)).slice(0, 3);
+  const rows = others.map((c) => {
+    const idx = BRIEFING.top.indexOf(c);
+    const co = c.observed, cb = c.baseline;
+    return `<div class="bo-row">
+      <div><b>${esc(c.team)} · ${esc(c.mapName || DATA?.maps?.[c.map]?.name || c.map)} · ${esc(c.label)}</b><div class="mono">${co.series} series · ${co.games} games · ${esc(c.tier)}</div></div>
+      <div class="mono">${co.converted}/${co.rounds}</div>
+      <div class="mono">${pct(co.rate, 1)} vs ${pct(cb.rate, 1)}</div>
+      <div class="mono">${c.gapPp > 0 ? "+" : ""}${c.gapPp.toFixed(1)} pts</div>
+      <button type="button" data-open-briefing="${idx}">View ${co.rounds} rounds</button>
+      <div class="bo-note" style="grid-column:1 / -1">${esc(c.note || "")}</div>
+    </div>`;
+  }).join("");
+  const inc = BRIEFING.inconclusive;
+  el.hidden = false;
+  el.innerHTML = `
+    <div class="finding-kicker"><span class="pulse"></span>Opponent brief · ${BRIEFING.scanned.samples} opponent-map samples scanned</div>
+    <h2>${briefingTitle(f)}</h2>
+    <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> across all other opponent samples for the same metric — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}.</p>
+    <div class="briefing-grid">
+      <div>
+        <div class="pt">Review &amp; adjustment</div>
+        <p>${esc(f.recommendation)}</p>
+      </div>
+      <div class="limits">
+        <div class="pt">Falsify &amp; limits</div>
+        <p>${esc(f.limitation)}</p>
+      </div>
+    </div>
+    <div class="finding-links">
+      <button type="button" data-open-briefing="featured">View all ${o.rounds} rounds →</button>
+      <button type="button" id="briefing-share">Copy link to this brief</button>
+      <span class="spacer"></span>
+      <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/opponent_findings.py" target="_blank" rel="noopener">Findings engine</a>
+    </div>
+    <div class="briefing-others">
+      <div class="bo-head">Other eligible signals · scanned ${BRIEFING.scanned.comparisons} comparisons, ${BRIEFING.scanned.eligible} passed sample thresholds</div>
+      ${rows}
+      ${inc ? `<div class="bo-inconclusive"><b>Inconclusive · monitor only:</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}</div>` : ""}
+    </div>
+    <details>
+      <summary>How this brief was selected</summary>
+      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Full table and limits: docs/validation.md.</p>
+    </details>`;
+  el.querySelectorAll("[data-open-briefing]").forEach((btn) => btn.addEventListener("click", () => {
+    const key = btn.dataset.openBriefing;
+    openBriefing(key === "featured" ? BRIEFING.featured : BRIEFING.top[Number(key)]);
+  }));
+  const share = $("#briefing-share");
+  if (share) share.addEventListener("click", async () => {
+    const url = `${location.origin}${location.pathname}#briefing=${encodeURIComponent(f.team.toLowerCase().replace(/\s+/g, "-") + "-" + f.map)}`;
+    try { await navigator.clipboard.writeText(url); toast("Brief link copied"); }
+    catch { toast("Copy: " + url); }
+  });
+}
+
 function modalRows() {
   if (!MODAL || !FINDING) return [];
   const L = FINDING.lotus;
@@ -503,9 +579,53 @@ function modalRows() {
   return L.team[MODAL.site]?.rounds || [];
 }
 
+
+function briefingSubset(f, view) {
+  const rows = f.rounds || [];
+  if (view === "all") return rows;
+  if (f.metric === "attack_plant_rate") {
+    if (view === "yes") return rows.filter((r) => r.planted);
+    if (view === "no") return rows.filter((r) => !r.planted);
+  }
+  if (view === "won") return rows.filter((r) => r.won);
+  if (view === "lost") return rows.filter((r) => !r.won);
+  return rows;
+}
+
+function renderBriefingModal() {
+  const modal = $("#rounds-modal");
+  const f = MODAL.finding;
+  const o = f.observed, b = f.baseline;
+  const mapName = DATA?.maps?.[f.map]?.name || f.map;
+  $("#modal-title").textContent = `${f.team} on ${mapName} · ${f.label}`;
+  $("#modal-sub").textContent = `${o.converted} of ${o.rounds} (${pct(o.rate, 1)}) · baseline ${b.converted} of ${b.rounds} (${pct(b.rate, 1)}) · ${o.series} series · sorted newest first.`;
+  const tabs = [["all", `All ${f.rounds.length}`]];
+  if (f.metric === "attack_plant_rate") tabs.push(["yes", `Planted ${o.converted}`], ["no", `No plant ${o.rounds - o.converted}`]);
+  else tabs.push(["won", `Won ${o.converted}`], ["lost", `Lost ${o.rounds - o.converted}`]);
+  if (!tabs.some(([k]) => k === MODAL.view)) MODAL.view = "all";
+  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}">${esc(label)}</button>`).join("");
+  $("#modal-tabs").querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => {
+    MODAL.view = btn.dataset.view;
+    renderModal();
+  }));
+  const rows = briefingSubset(f, MODAL.view);
+  $("#rounds-list").innerHTML = rows.length ? rows.map((r) => {
+    const line = `Game ${r.game} · Round ${r.round}${r.detail ? " · " + r.detail : ""} · ${r.id}`;
+    return `<div class="rrow">
+      <div class="rd">${esc(r.date)}</div>
+      <div class="rm"><b>${esc(r.series)}</b><span title="${esc(line)}">${esc(line)}</span></div>
+      <div class="res ${r.won ? "won" : "lost"}">${r.won ? "WON" : "LOST"}</div>
+    </div>`;
+  }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;
+  modal.hidden = false;
+}
+
 function renderModal() {
   const modal = $("#rounds-modal");
-  if (!MODAL || !FINDING) { modal.hidden = true; return; }
+  if (!modal) return;
+  if (!MODAL) { modal.hidden = true; return; }
+  if (MODAL.kind === "briefing") { renderBriefingModal(); return; }
+  if (!FINDING) { modal.hidden = true; return; }
   const L = FINDING.lotus;
   const site = MODAL.site;
   const comp = L.comparison;
@@ -560,6 +680,12 @@ function renderModal() {
 function openRounds(site, view = "all") {
   if (!FINDING) return;
   MODAL = { site, view };
+  renderModal();
+}
+
+function openBriefing(f) {
+  if (!f) return;
+  MODAL = { kind: "briefing", finding: f, view: "all" };
   renderModal();
 }
 
@@ -707,6 +833,7 @@ async function init() {
     DATA = await (await fetch("data/scout.json")).json();
     BACKTEST = await (await fetch("data/backtest.json")).json().catch(() => null);
     FINDING = await (await fetch("data/site_conversion.json")).json().catch(() => null);
+    BRIEFING = await (await fetch("data/findings.json")).json().catch(() => null);
   } catch (e) {
     document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
     return;
@@ -722,9 +849,12 @@ async function init() {
   bindControls();
   bindModal();
   renderFinding();
+  renderBriefing();
   render();
   renderBacktest();
-  if (new URLSearchParams(location.hash.slice(1)).get("finding") === "lotus-b") openRounds("B", "all");
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("finding") === "lotus-b") openRounds("B", "all");
+  if (h.get("briefing")) { const el = $("#briefing"); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 
 init().catch((err) => {

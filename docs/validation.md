@@ -95,6 +95,18 @@ The app's "Coach's next move" is a soft prior, not a prediction. To check whethe
 
 Attack plant rate was the one target where the team-map prior beat the league baseline. Attack round win rate was effectively a tie, and defense was worse than the baseline. The app therefore says so in the holdout panel and does not present defensive gaps as predictive. This is why the Lotus finding is framed as a post-plant review target with counts and intervals, not as a match forecast.
 
+## Opponent brief findings engine
+
+`pipeline/opponent_findings.py` turns the same GRID rounds into a repeatable scan of opponent-map tendencies. It enumerates 38 opponent-map samples and 190 team-map-metric comparisons across five descriptive metrics: attack round win rate, attack plant rate, post-plant conversion, defense round win rate and defense retake rate. A comparison is eligible only with at least 20 rounds (or 15 opponent plants for retake rate) and at least 2 series.
+
+Each sample's rate is compared with the pooled rate from all other opponent-map samples for the same metric; ranking is `|gap in points| × sqrt(min(denominator, 60))`. Of the 190 comparisons, 20 pass the sample rules. The featured brief is the highest-ranked eligible comparison with at least three series:
+
+- **NRG on Lotus attack — plant rate 27/30 (90.0%)** vs 303/457 (66.3%) across other opponent attack rounds, +23.7 points, 3 series, Wilson 95% CI 74.4–96.5%. Post-plant conversion is 17/27 (63.0%), so the note sends review to pre-plant map control and retake utility. It lists all 30 round IDs, filterable to the 27 plants and 3 no-plant rounds.
+- Other eligible signals shown: MIBR on Lotus attack win rate 6/22 (27.3%) vs 50.8% baseline (2 series); MIBR on Pearl plant rate 21/24 (87.5%) vs 66.7% baseline (2 series); Sentinels on Lotus retake rate 10/18 (55.6%) vs 31.9% baseline (2 series).
+- Inconclusive, monitor-only: G2 Esports on Abyss retake rate 8/11 (72.7%) vs 31.9% baseline, but only 1 series and below the 15-plant threshold.
+
+These are descriptive, exploratory review targets, not causal claims or match predictions. Economy, composition, opponent quality and round context are not controlled; thresholds and multiple comparisons were not adjusted with a formal significance test. Every brief carries a falsification condition and its contributing round IDs. The JSON is `web/data/findings.json`, written without raw events.
+
 ## Attribution and data terms
 
 - **Match data:** GRID official VALORANT event feed, accessed through the Cloud9 / JetBrains hackathon starter repository. Raw feed files stay in the local hackathon workspace and are not committed to the public site. The site publishes aggregates and per-round audit rows (series, date, game, round, plant coordinate, won/lost) derived from that feed for the hackathon submission.
@@ -116,6 +128,7 @@ From the repository root, with the GRID data directory available:
 
 ```bash
 STL_DATA_DIR=../grid-data python pipeline/site_conversion.py
+STL_DATA_DIR=../grid-data python pipeline/opponent_findings.py
 STL_DATA_DIR=../grid-data python pipeline/backtest.py
 STL_DATA_DIR=../grid-data python pipeline/build_scout.py
 ```
@@ -125,6 +138,9 @@ STL_DATA_DIR=../grid-data python pipeline/build_scout.py
 ## Files
 
 - `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows, and `roundState` (alive-at-plant strata, standardised rates, first-kill counts).
+- `web/data/findings.json` — ranked opponent briefs, pooled baselines, thresholds, scan counts and contributing round rows.
+- `docs/screenshots/opponent-brief.png` — the featured NRG Lotus opponent brief.
+- `pipeline/opponent_findings.py` — opponent-map scan, baseline comparison, ranking and JSON writer.
 - `web/data/backtest.json` — holdout targets, MAE, baseline comparisons and example predictions.
 - `docs/screenshots/radar-validation.png` — 10-map radar overlay.
 - `pipeline/site_conversion.py` — site assignment, Wilson intervals, thresholds and JSON writer.

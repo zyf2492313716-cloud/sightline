@@ -18,6 +18,16 @@ The landing page opens on a concrete, auditable post-plant gap rather than a gen
 
 The finding card, every count and every site card open the contributing rounds, with series, game, round, GRID round ID and the players alive at the plant. The round-state check matters: B plants reached a man advantage less often (5 of 24 versus 44 of 91), and standardising to the pooled alive-at-plant mix narrows the gap from −25.4 to **−12.7 points** (B 53.4% versus A + C 66.0%). The rest persists in the even-player cell (B 4/14 versus A + C 15/23), but the cells are small. It is explicitly exploratory: rounds inside a series are correlated, and economy, utility, positions and opponent quality are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
 
+## The opponent brief
+
+Below the Lotus finding, a small findings engine scans every opponent-map sample and ranks eligible tendencies against the pooled baseline from all other samples (`pipeline/opponent_findings.py`, `web/data/findings.json`). It evaluates 190 team-map-metric comparisons across 38 opponent-map samples; 20 pass the sample rules (at least 20 rounds, or 15 opponent plants for retake rate, and at least 2 series).
+
+> **NRG plant Lotus in 27 of 30 attack rounds.** That is 90.0% versus 66.3% across 457 other opponent attack rounds (+23.7 points), across 3 series, Wilson 95% CI 74.4–96.5%. Their post-plant conversion is ordinary (17/27, 63.0%), so the review target is pre-plant map control and retake utility, not panic about their post-plant.
+
+The brief includes the recommendation, a falsification condition, the top other eligible signals — MIBR's 6/22 Lotus attack win rate, MIBR's 21/24 Pearl plant rate and Sentinels' 10/18 Lotus retake rate — and one explicitly inconclusive row (G2 Esports on Abyss, 8/11 retakes in one series) that is marked monitor-only. Every eligible row opens its contributing rounds with series, game, round and GRID round ID, filterable to the numerator or denominator slice. The featured brief also has a shareable link (`#briefing=nrg-lotus`).
+
+![Sightline opponent brief with ranked opponent-specific findings](docs/screenshots/opponent-brief.png)
+
 ![Plant coordinates overlaid on Riot map radars across all 10 maps](docs/screenshots/radar-validation.png)
 
 ## What it does
@@ -28,6 +38,7 @@ The finding card, every count and every site card open the contributing rounds, 
 - **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
 - **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open. Each gap shows the actual counts and a Wilson 95% interval; small samples and overlapping intervals are labelled as prompts, not findings.
 - **Site-level post-plant finding**: plant coordinates are assigned to Lotus A/B/C centres; counts, Wilson 95% intervals and the contributing round IDs are published in `web/data/site_conversion.json` and rendered on the landing page.
+- **Opponent findings engine**: scans opponent-map samples across five metrics, applies minimum-sample thresholds, compares each against the pooled baseline from other samples, ranks by gap × sample factor and publishes the round IDs. The featured row needs at least three series; low-sample rows are labelled low-confidence or inconclusive.
 - **Holdout backtest**: a chronological future-series test checks whether a team's earlier plant rate predicts its next series better than the league baseline. Attack plant rate beat the baseline (MAE 10.6 vs 14.8 points, better on 29/37 held-out team-map series); attack win rate (+0.4%) and defense (-9.9%) did not, so the app treats plant-rate gaps as a soft prior, not a prediction. The method and examples are in the coach panel and `web/data/backtest.json`.
 - **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
 - **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card. `#finding=lotus-b` opens the B-site contributing rounds directly.
@@ -55,7 +66,10 @@ python3 pipeline/build_scout.py
 # 2. rebuild the chronological holdout backtest
 python3 pipeline/backtest.py
 
-# 3. serve the static site
+# 3. rebuild the opponent findings engine
+STL_DATA_DIR=../grid-data python3 pipeline/opponent_findings.py
+
+# 4. serve the static site
 python3 -m http.server 8100 --directory web
 # open http://127.0.0.1:8100
 ```
@@ -73,12 +87,14 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 ```
 pipeline/build_scout.py     # GRID -> 36x36 aggregates -> web/data/scout.json
 pipeline/site_conversion.py  # Lotus site split, Wilson intervals -> web/data/site_conversion.json
+pipeline/opponent_findings.py # opponent-map scan, ranking -> web/data/findings.json
 pipeline/backtest.py        # chronological holdout check -> web/data/backtest.json
 pipeline/val_maps_cache.json# map metadata cache
 web/index.html              # the scout desk
 web/styles.css              # dark tactical theme
 web/app.js                  # view state, heatmap, scout reads, brief
 web/data/scout.json         # aggregated counts only (no raw events)
+web/data/findings.json      # ranked opponent briefs with contributing round rows
 web/data/backtest.json      # holdout results and public examples
 web/img/maps/*.png          # VALORANT radar art
 docs/screenshots/           # README + Devpost screenshots
