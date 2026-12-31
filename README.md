@@ -4,7 +4,7 @@ Sightline turns GRID's open VALORANT event feed into a scouting workspace for Cl
 
 Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon 2026**, Category 1 (VALORANT / Game Changers).
 
-Earlier 90-second walkthrough (recorded before the opponent-scout rebuild): https://youtu.be/kZsPbIfhIMM
+**Current 2:40 walkthrough (six-view rebuild):** https://zyf2492313716-cloud.github.io/sightline/watch.html — plays inline; the file is also a [release asset](https://github.com/zyf2492313716-cloud/sightline/releases/download/v7-demo/sightline-scouting-desk-v7.mp4). The older 90-second finding-first cut remains on YouTube at https://youtu.be/kZsPbIfhIMM and is labelled as pre-rebuild on Devpost.
 
 ![Sightline opponent scout — NRG on Lotus attack](docs/screenshots/opponent-scout.png)
 
@@ -57,7 +57,7 @@ The view is named **Weapon engagements**, not a purchase tracker. It reads recor
 
 The findings engine (`pipeline/opponent_findings.py`) scans 190 team-map-metric comparisons across 38 opponent-map samples and applies the same sample floors to the observed sample and its map-matched comparator (other opponents on the same map and side/metric). 17 comparisons pass; 5 samples yield an eligible row; nothing reaches grade A because the scan has no held-out or pre-registered test and no multiplicity correction. The featured row is NRG Lotus attack plant rate (27/30 vs 76/104, +16.9 points, grade B). The next rows are MIBR Lotus attack win rate (6/22, −30.8 points, C), MIBR Lotus attack plant rate (12/22, −26.7, C), MIBR Pearl attack win rate (15/24, +20.8, C) and one monitor-only Evil Geniuses Fracture retake row (5/8, grade D, not counted as eligible).
 
-Every utility slice, weapon slice and scout brief can add its rounds to the review queue. The queue deduplicates by round id, merges every reason and filter that matched, groups rounds by team/map/side, survives reload in `localStorage`, and exports Markdown with coverage, date range, series counts, filters and the limits above. The self-scout view adds the 10 lost even-player Lotus B rounds from the exploratory finding.
+Every utility slice, weapon slice and scout brief can add its rounds to the review queue. The queue deduplicates by round id, merges every reason and filter that matched, groups rounds by team/map/side, survives reload in `localStorage`, and exports Markdown with coverage, date range, series counts, filters and the limits above. **Copy share link** packs the queued rounds into the URL itself (`#view=review&queue=...`), so a second analyst can open the same queue in a fresh browser without an account or server. The self-scout view adds the 10 lost even-player Lotus B rounds from the exploratory finding; a real downloaded export is in [`docs/examples/sightline-review-queue.md`](docs/examples/sightline-review-queue.md).
 
 ![Sightline review queue grouped by opponent, map and side](docs/screenshots/review-queue-workflow.png)
 

@@ -57,6 +57,51 @@ function saveQueue() {
   try { localStorage.setItem(QKEY, JSON.stringify(QUEUE)); } catch {}
   updateQueueCount();
 }
+function b64urlEncode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = ""; bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64urlDecode(text) {
+  const pad = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  const bin = atob(pad); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function queueShareUrl() {
+  const compact = QUEUE.map((x) => [x.id, x.kind, x.date || "", x.series || "", x.game || "", x.round, x.side || "", x.won === true ? 1 : x.won === false ? 0 : 2, x.team || "", x.map || "", x.title || "", x.reasons || [], x.filters || []]);
+  const url = new URL(location.href);
+  url.hash = `view=review&queue=${b64urlEncode(JSON.stringify(compact))}`;
+  return url.toString();
+}
+function hydrateQueueFromHash(h) {
+  const raw = h.get("queue");
+  if (!raw) return 0;
+  try {
+    const parsed = JSON.parse(b64urlDecode(raw));
+    if (!Array.isArray(parsed)) return 0;
+    const incoming = parsed.map((row) => Array.isArray(row) ? {
+      id: row[0], kind: row[1], date: row[2], series: row[3], game: row[4], round: row[5], side: row[6],
+      won: row[7] === 1 ? true : row[7] === 0 ? false : null, team: row[8], map: row[9], title: row[10],
+      reasons: row[11] || [], filters: row[12] || [], added: new Date().toISOString(),
+    } : row);
+    let added = 0;
+    for (const it of incoming) {
+      if (!it || !it.id) continue;
+      const prev = QUEUE.find((x) => x.id === it.id);
+      if (prev) {
+        for (const r of it.reasons || []) if (r && !prev.reasons.includes(r)) prev.reasons.push(r);
+        for (const f of it.filters || []) if (f && !prev.filters.includes(f)) prev.filters.push(f);
+        if (!prev.title && it.title) prev.title = it.title;
+        if (kindRank(it.kind) > kindRank(prev.kind)) prev.kind = it.kind;
+      } else {
+        QUEUE.push({ ...it, reasons: Array.isArray(it.reasons) ? it.reasons : [], filters: Array.isArray(it.filters) ? it.filters : [] });
+        added++;
+      }
+    }
+    saveQueue();
+    return added;
+  } catch { return 0; }
+}
 function updateQueueCount() {
   const el = $("#nav-queue-count");
   if (!el) return;
@@ -1844,6 +1889,13 @@ function bindTacticsControls() {
   if (qdl) qdl.addEventListener("click", () => { downloadText("sightline-review-queue.md", queueMarkdown()); toast("Review queue downloaded"); });
   const qcp = $("#q-copy");
   if (qcp) qcp.addEventListener("click", async () => { try { await navigator.clipboard.writeText(queueMarkdown()); toast("Review queue copied"); } catch { toast("Select the page text to copy"); } });
+  const qshare = $("#q-share");
+  if (qshare) qshare.addEventListener("click", async () => {
+    if (!QUEUE.length) { toast("Add rounds before sharing"); return; }
+    const url = queueShareUrl();
+    try { await navigator.clipboard.writeText(url); toast(`Review link copied · ${QUEUE.length} round${QUEUE.length === 1 ? "" : "s"}`); }
+    catch { window.prompt("Copy this review link", url); }
+  });
   const qcl = $("#q-clear");
   if (qcl) qcl.addEventListener("click", () => { if (!QUEUE.length) return; if (confirm(`Clear all ${QUEUE.length} rounds from the review queue?`)) { QUEUE = []; saveQueue(); renderQueueView(); } });
   const qlist = $("#q-list");
@@ -1864,6 +1916,7 @@ function bindTacticsControls() {
   if (slink) slink.addEventListener("click", () => { syncUtilityFromScout(); setView("utility"); window.scrollTo(0, 0); });
   window.addEventListener("hashchange", () => {
     const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get("queue")) { const n = hydrateQueueFromHash(h); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); renderQueueView(); }
     if (!h.get("view") && h.get("finding") === "lotus-b") { setView("self"); openRounds("B", "all"); return; }
     if (!h.get("view") && h.get("briefing")) { setView("methods"); return; }
     readHash();
@@ -1883,6 +1936,8 @@ async function init() {
     return;
   }
   QUEUE = loadQueue();
+  const hashQueue = new URLSearchParams(location.hash.slice(1));
+  if (hashQueue.get("queue")) { const n = hydrateQueueFromHash(hashQueue); if (n) toast(`${n} shared round${n === 1 ? "" : "s"} added to review queue`); }
   updateQueueCount();
   $("#scope-series").textContent = DATA.meta.series;
   $("#scope-maps").textContent = DATA.meta.maps;

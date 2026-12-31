@@ -70,6 +70,10 @@ def main():
     for phrase in ["PRIORITY REVIEW CANDIDATE", "EVIDENCE GRADE", "What the event data shows", "Click any bin on the map to filter the rounds below", "First observed event by round"]:
         check(phrase in HTML or phrase in APP, f"scout polish copy missing: {phrase}")
     check("Weapon engagements" in HTML, "weapon engagements label")
+    check("Copy share link" in HTML and "queueShareUrl" in APP and "hydrateQueueFromHash" in APP, "shareable review queue link")
+    sample = ROOT / "docs/examples/sightline-review-queue.md"
+    check(sample.exists() and "10 rounds" in sample.read_text() and "2025-08-30" in sample.read_text(), "checked-in review queue export")
+    check((ROOT / "watch.html").exists() and "sightline-scouting-desk-v7.mp4" in (ROOT / "watch.html").read_text(), "current walkthrough page")
     for phrase in ["sideFirstBlood", "Cloud9 split comparison", "reasons merged", "unique round"]:
         check(phrase in APP, f"scout logic missing: {phrase}")
     for bad in ["placement heatmap", "purchase tracker", "hold probability"]:
