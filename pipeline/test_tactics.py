@@ -7,6 +7,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = json.loads((ROOT / "web/data/tactics.json").read_text())
 HTML = (ROOT / "web/index.html").read_text()
+APP = (ROOT / "web/app.js").read_text()
 
 
 def walk(d, key):
@@ -61,9 +62,16 @@ def main():
     nrg_lotus_odin = DATA["weapons"]["NRG"]["lotus"]["attack"]["odin"]
     check((nrg_lotus_odin["kills"], nrg_lotus_odin["rounds"], nrg_lotus_odin["eligibleRounds"]) == (11, 7, 30), "NRG Lotus attack Odin slice")
     check(nrg_lotus_odin["openingKills"] == 0, "Odin opening kills")
+    eg_icebox_op = DATA["weapons"]["Evil Geniuses"]["icebox"]["defense"]["operator"]
+    check((eg_icebox_op["kills"], eg_icebox_op["killRounds"], eg_icebox_op["rounds"], eg_icebox_op["openingKills"], eg_icebox_op["eligibleRounds"]) == (8, 5, 6, 4, 14), "EG Icebox defense Operator slice")
 
     for phrase in ["Cast origins", "ORIGIN, NOT LANDING POINT", "Kill and damage events only", "observed engagement rounds", "does not mean “0 purchases.”"]:
         check(phrase in HTML, f"honesty phrase missing: {phrase}")
+    for phrase in ["PRIORITY REVIEW CANDIDATE", "EVIDENCE GRADE", "What the event data shows", "Click any bin on the map to filter the rounds below", "First observed event by round"]:
+        check(phrase in HTML or phrase in APP, f"scout polish copy missing: {phrase}")
+    check("Weapon engagements" in HTML, "weapon engagements label")
+    for phrase in ["sideFirstBlood", "Cloud9 split comparison", "reasons merged", "unique round"]:
+        check(phrase in APP, f"scout logic missing: {phrase}")
     for bad in ["placement heatmap", "purchase tracker", "hold probability"]:
         check(bad.lower() not in HTML.lower(), f"forbidden phrase in HTML: {bad}")
 

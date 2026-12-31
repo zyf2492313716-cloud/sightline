@@ -170,6 +170,7 @@
         <div class="panel-head">
           <div><span class="label">Cast origins · 36×36 bins</span><b id="u-map-title">—</b></div>
           <div class="map-tools">
+            <button type="button" class="mini-btn" id="u-jump">Rounds ↓</button>
             <span class="legend" id="u-legend"><i style="background:var(--cyan)"></i>casts</span>
             <span class="honest-chip">ORIGIN, NOT LANDING POINT</span>
           </div>
@@ -195,7 +196,7 @@
         </div>
         <div class="panel u-panel">
           <div class="panel-head"><div><span class="label">Coverage</span><b>How to read this panel</b></div></div>
-          <p class="fine" id="u-rule"></p>
+          <details class="coverage-details"><summary>Definitions and denominator</summary><p class="fine" id="u-rule"></p></details>
         </div>
       </div>
     </div>
@@ -211,7 +212,7 @@
       </div>
     </div>
 
-    <div class="panel u-rounds">
+    <div class="panel u-rounds" id="u-rounds-panel">
       <div class="panel-head">
         <div><span class="label">Contributing rounds</span><b id="u-rounds-title">—</b></div>
         <div class="round-actions">
@@ -258,7 +259,7 @@
       <div class="panel map-card">
         <div class="panel-head">
           <div><span class="label" id="w-map-label">Observed event locations</span><b id="w-map-title">—</b></div>
-          <div class="map-tools"><span class="legend" id="w-legend"></span></div>
+          <div class="map-tools"><button type="button" class="mini-btn" id="w-jump">Rounds ↓</button><span class="legend" id="w-legend"></span></div>
         </div>
         <div class="map-stage" id="w-map-stage">
           <img id="w-map-img" alt="Map radar" draggable="false">
@@ -280,7 +281,7 @@
       </div>
     </div>
 
-    <div class="panel u-rounds">
+    <div class="panel u-rounds" id="w-rounds-panel">
       <div class="panel-head">
         <div><span class="label">Contributing rounds</span><b id="w-rounds-title">—</b></div>
         <div class="round-actions"><button type="button" class="mini-btn" id="w-queue-visible">Add shown rounds</button></div>

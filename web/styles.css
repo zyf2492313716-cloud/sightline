@@ -488,3 +488,9 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .tl-row.kill .tl-mark{background:var(--red);width:9px;height:9px;margin-left:-4.5px}
 .tl-row .tl-val{color:var(--cyan);text-align:right;white-space:nowrap}
 .tl-row.kill .tl-val{color:#ff9a8d}
+#priority-add.priority-primary{background:var(--lime);color:#0b1207;border-color:var(--lime);font-weight:700}
+#priority-add.priority-primary:hover{background:#d8ff6a}
+.coverage-details summary{cursor:pointer;font-family:var(--mono);font-size:9px;letter-spacing:.04em;color:var(--muted);padding:2px 0}
+.coverage-details summary:hover{color:var(--ink)}
+.coverage-details p{margin:8px 0 0}
+.map-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

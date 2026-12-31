@@ -279,7 +279,7 @@ function renderPriority() {
     <div class="pr-meta"><b>${o.converted}/${o.rounds} (${pct1(o.rate)})</b> vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) other opponents on ${esc(mapName(f.map))} ${esc(sideLabel(f.side))} · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
     <div class="pr-actions">
       <button type="button" class="mini-btn" id="priority-open">Open ${f.rounds?.length || o.rounds} rounds</button>
-      <button type="button" class="mini-btn" id="priority-add">Add to review queue</button>
+      <button type="button" class="mini-btn priority-primary" id="priority-add">Add to review queue</button>
     </div>
     <div class="pr-note">${esc(f.sampleLabel || "")}${f.evidence?.label ? ` · ${esc(f.evidence.label)}` : ""}. A review target, not a prediction.</div>
   </div>`;
@@ -403,11 +403,11 @@ function drawMap(t, side, layer) {
   tag.style.transform = peak.nx < 0.18 ? "translate(0,-125%)" : peak.nx > 0.82 ? "translate(-100%,-125%)" : "translate(-50%,-125%)";
   tag.style.color = color;
   tag.style.borderColor = hexA(color, 0.75);
-  tag.textContent = `TOP BIN · ${peak.dir.toUpperCase()} · ${peak.top.v}/${peak.total} MARKS (${pct(peak.share)})`;
+  tag.textContent = `PEAK CLUSTER · ${peak.dir.toUpperCase()} · ${peak.cluster}/${peak.total} MARKS (${pct(peak.share)})`;
 
   $("#marks-count").textContent = `${peak.total} marks · ${peak.cells} cells`;
   const label = layerLabel(side, layer).toLowerCase();
-  $("#map-foot").innerHTML = `${peak.total} ${label} plotted in ${peak.cells} occupied cells. The top 3×3 cluster sits <b style="color:#e9f1ea">${esc(peak.dir)}</b> and holds <b style="color:#e9f1ea">${peak.top.v} of ${peak.total} marks (${pct(peak.share)})</b>. Bin size: 1/${gridN} of the radar frame.`;
+  $("#map-foot").innerHTML = `${peak.total} ${label} plotted in ${peak.cells} occupied cells. The 7×7 cluster around the top bin sits <b style="color:#e9f1ea">${esc(peak.dir)}</b> and holds <b style="color:#e9f1ea">${peak.cluster} of ${peak.total} marks (${pct(peak.share)})</b>; the top single bin holds ${peak.top.v}. Bin size: 1/${gridN} of the radar frame.`;
 }
 
 function hexA(hex, a) {
@@ -1434,6 +1434,7 @@ function renderUtility() {
   $("#u-queue-visible").disabled = !rounds.length;
   $("#u-queue-all").textContent = `Add ${rounds.length} matching round${rounds.length === 1 ? "" : "s"}`;
   $("#u-queue-visible").textContent = `Add shown (${rounds.length})`;
+  const uj = $("#u-jump"); if (uj) { uj.textContent = `${rounds.length} round${rounds.length === 1 ? "" : "s"} ↓`; uj.disabled = !rounds.length; }
   const hint = $("#u-map-hint");
   if (hint) hint.hidden = !filtered.casts;
   // bind via delegation; store filter props for add
@@ -1578,7 +1579,7 @@ function renderWeapons() {
     const dmgSum = dmgEvents.reduce((s, e) => s + (e.damage || 0), 0);
     const times = evs.map((e) => e.time).filter((x) => Number.isFinite(x));
     const t0 = times.length ? Math.min(...times) : null;
-    const pos = t0 == null ? 0 : Math.max(0, Math.min(100, (t0 / 90) * 100));
+    const pos = t0 == null ? 0 : Math.max(0, Math.min(100, (t0 / 120) * 100));
     const label = `${r.date} · ${r.series} G${r.game} R${r.round} · first event ${t0 == null ? "—" : `${t0.toFixed(1)}s`} · ${k} kill${k === 1 ? "" : "s"}${dmgEvents.length ? `, ${dmgEvents.length} damage event${dmgEvents.length === 1 ? "" : "s"} (${dmgSum})` : ""}${r.opening ? " · opening kill" : ""}`;
     return `<div class="tl-row ${k ? "kill" : ""}" title="${esc(label)}">
       <span class="tl-id">G${esc(r.game)} R${esc(r.round)}</span>
@@ -1586,7 +1587,7 @@ function renderWeapons() {
       <span class="tl-val">${k}K${t0 == null ? "" : ` · ${t0.toFixed(1)}s`}</span>
     </div>`;
   }).join("");
-  $("#w-timeline").innerHTML = tlRows ? `<div class="tl-axis-row"><span></span><span class="tl-axis"><i>0s</i><i>30s</i><i>60s</i><i>90s</i></span><span></span></div>${tlRows}` : `<div class="fine">No recorded events.</div>`;
+  $("#w-timeline").innerHTML = tlRows ? `<div class="tl-axis-row"><span></span><span class="tl-axis"><i>0s</i><i>30s</i><i>60s</i><i>90s</i><i>120s</i></span><span></span></div>${tlRows}` : `<div class="fine">No recorded events.</div>`;
   $("#w-map-title").textContent = `${wl} · ${tn} on ${mn}`;
   $("#w-legend").innerHTML = `<span class="legend"><i style="background:#ff6d6d"></i>kill</span> <span class="legend"><i style="background:#ffb454"></i>damage</span>`;
   $("#w-map-foot").innerHTML = `<b>${slice.rounds}</b> observed engagement rounds of <b>${slice.eligibleRounds}</b> eligible ${esc(sideLabel(W.side))} rounds (${pct1(rate)}). <b>${slice.kills}</b> kills in <b>${slice.killRounds}</b> rounds; <b>${slice.damageEvents}</b> damage events in <b>${slice.damageRounds}</b> rounds. Dots are event positions binned to 36×36 (jittered inside bin); kills and damage in the same round count once in engagement rounds.`;
@@ -1609,6 +1610,7 @@ function renderWeapons() {
   $("#w-queue-visible").disabled = !slice.roundsList.length;
   $("#w-queue-all").textContent = `Add ${roundsDesc.length} matching round${roundsDesc.length === 1 ? "" : "s"}`;
   $("#w-queue-visible").textContent = `Add shown (${roundsDesc.length})`;
+  const wj = $("#w-jump"); if (wj) { wj.textContent = `${roundsDesc.length} round${roundsDesc.length === 1 ? "" : "s"} ↓`; wj.disabled = !roundsDesc.length; }
   window.__wFilterLine = filterLine;
   window.__wReasonBase = `Weapon engagements · ${wl} · ${tn} on ${mn} · ${sideLabel(W.side)}`;
 }
@@ -1652,7 +1654,15 @@ function renderQueueView() {
     const reasonTotal = QUEUE.reduce((n, x) => n + (x.reasons?.length || 0), 0);
     summary.innerHTML = `<b>${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"}</b> · ${groups.size} group${groups.size === 1 ? "" : "s"} · ${seriesTotal} series · ${reasonTotal} reasons kept`;
   }
-  list.innerHTML = [...groups.entries()].map(([key, items]) => {
+  for (const items of groups.values()) {
+    items.sort((a, b) => (b.reasons?.length || 0) - (a.reasons?.length || 0) || String(b.date + b.id).localeCompare(String(a.date + a.id)));
+  }
+  const groupEntries = [...groups.entries()].sort((a, b) => {
+    const ar = Math.max(...a[1].map((x) => x.reasons?.length || 0));
+    const br = Math.max(...b[1].map((x) => x.reasons?.length || 0));
+    return br - ar || b[1].length - a[1].length || a[0].localeCompare(b[0]);
+  });
+  list.innerHTML = groupEntries.map(([key, items]) => {
     const seriesCount = new Set(items.map((x) => x.seriesId || x.series).filter(Boolean)).size;
     return `<div class="q-group-head"><b>${esc(key)}</b><span>${items.length} round${items.length === 1 ? "" : "s"} · ${seriesCount} series</span></div>` + items.map((it) => `<div class="q-card kind-${esc(it.kind)}">
     <div>
@@ -1776,12 +1786,14 @@ function bindTacticsControls() {
       const reason = `${window.__uReasonBase} · ${r.events.length} cast${r.events.length === 1 ? "" : "s"} in this round`;
       queueAddRound(r.meta, "utility", reason, { team: U.team, map: U.map, side: U.side, filter: window.__uFilterLine });
       saveQueue();
-      toast("Round added to review queue");
+      toast(`Round added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue`);
     }
   });
   const uqAll = $("#u-queue-all"), uqVis = $("#u-queue-visible");
   if (uqAll) uqAll.addEventListener("click", addCurrentUtilityRounds);
   if (uqVis) uqVis.addEventListener("click", addCurrentUtilityRounds);
+  const uj = $("#u-jump"); if (uj) uj.addEventListener("click", () => $("#u-rounds-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const wj = $("#w-jump"); if (wj) wj.addEventListener("click", () => $("#w-rounds-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   // weapons
   const wt = $("#w-team"), wm = $("#w-map");
   if (wt) wt.addEventListener("change", () => {
