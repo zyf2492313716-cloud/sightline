@@ -4,9 +4,21 @@ Sightline turns GRID's open VALORANT event feed into one-page, copy-ready oppone
 
 Built for the **Cloud9 x JetBrains "Sky's The Limit" Hackathon** (Macro Recon track).
 
-Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
+Demo video (90 seconds, the Lotus B-site finding): https://youtu.be/kZsPbIfhIMM
 
 ![Sightline — NRG on Fracture, attack plants](docs/screenshots/attack-plants.png)
+
+## The finding
+
+The landing page opens on a concrete, auditable post-plant leak rather than a generic dashboard:
+
+> **Lotus B-site post-plants are the leak: 10 of 24 converted.** Cloud9 converted **10 of 24 B-site plants (41.7%**, Wilson 95% CI 24.5–61.2%) across 13 series. On A and C combined it converted **61 of 91 (67.0%)** — **25.4 points lower on B**. Opponents converted 12 of 22 B-site plants (54.5%) in Cloud9's Lotus series.
+
+![Sightline landing page with the Lotus B-site finding](docs/screenshots/finding.png)
+
+The finding card, every count and every site card open the contributing rounds, with series, game, round and GRID round ID. It is explicitly exploratory: the sample is 24 plants, rounds inside a series are correlated, and economy, alive players and utility are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
+
+![Plant coordinates overlaid on Riot map radars across all 10 maps](docs/screenshots/radar-validation.png)
 
 ## What it does
 
@@ -15,9 +27,10 @@ Demo video (1:28, coach panel walkthrough): https://youtu.be/ux4hB1KVq5w
 - **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo measured from barrier drop after the buy phase, post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
 - **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
 - **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open. Each gap shows the actual counts and a Wilson 95% interval; small samples and overlapping intervals are labelled as prompts, not findings.
+- **Site-level post-plant finding**: plant coordinates are assigned to Lotus A/B/C centres; counts, Wilson 95% intervals and the contributing round IDs are published in `web/data/site_conversion.json` and rendered on the landing page.
 - **Holdout backtest**: a chronological future-series test checks whether a team's earlier plant rate predicts its next series better than the league baseline. Attack plant rate beat the baseline (MAE 10.6 vs 14.8 points, better on 29/37 held-out team-map series); attack win rate (+0.4%) and defense (-9.9%) did not, so the app treats plant-rate gaps as a soft prior, not a prediction. The method and examples are in the coach panel and `web/data/backtest.json`.
 - **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
-- **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card.
+- **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card. `#finding=lotus-b` opens the B-site contributing rounds directly.
 
 ![Sightline — NRG on Fracture, defense deaths](docs/screenshots/defense-deaths.png)
 
@@ -59,6 +72,7 @@ The pipeline expects the GRID data clone at `../grid-data` relative to the repo 
 
 ```
 pipeline/build_scout.py     # GRID -> 36x36 aggregates -> web/data/scout.json
+pipeline/site_conversion.py  # Lotus site split, Wilson intervals -> web/data/site_conversion.json
 pipeline/backtest.py        # chronological holdout check -> web/data/backtest.json
 pipeline/val_maps_cache.json# map metadata cache
 web/index.html              # the scout desk
@@ -68,6 +82,7 @@ web/data/scout.json         # aggregated counts only (no raw events)
 web/data/backtest.json      # holdout results and public examples
 web/img/maps/*.png          # VALORANT radar art
 docs/screenshots/           # README + Devpost screenshots
+docs/validation.md          # finding, radar check, backtest, terms and limits
 docs/jetbrains-workflow.md  # JetBrains tool usage
 ```
 

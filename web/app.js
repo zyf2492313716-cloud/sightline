@@ -24,6 +24,8 @@ const LAYERS = {
 const state = { team: "NRG", map: "fracture", side: "attack", layer: "plant" };
 let DATA = null;
 let BACKTEST = null;
+let FINDING = null;
+let MODAL = null;
 let mapImgReady = false;
 
 function colorOf(layer) {
@@ -424,6 +426,143 @@ function renderBacktest() {
   </details>`;
 }
 
+function renderFinding() {
+  const el = $("#finding");
+  if (!el) return;
+  if (!FINDING || !FINDING.headline) { el.hidden = true; return; }
+  const h = FINDING.headline;
+  const team = FINDING.lotus.team;
+  const opp = FINDING.lotus.opponents;
+  const comp = h.comparison;
+  const lost = h.planted - h.converted;
+  const oppB = opp.B;
+  el.hidden = false;
+  const cards = ["A", "B", "C"].map((s) => {
+    const v = team[s];
+    const bad = s === h.site;
+    const ci = `${pct(v.wilson[0], 1)}–${pct(v.wilson[1], 1)}`;
+    return `<button type="button" class="fsite ${bad ? "bad" : ""}" data-open-site="${s}" title="Open ${v.planted} ${s}-site rounds">
+      <div class="ft"><span>${s} site</span><span>${bad ? "review" : "baseline"}</span></div>
+      <div class="fv">${pct(v.rate, 1)}</div>
+      <div class="fs">${v.converted} of ${v.planted} converted · ${v.series} series · CI ${ci}</div>
+      <div class="fbar"><i style="width:${Math.round(v.rate * 100)}%"></i></div>
+    </button>`;
+  }).join("");
+  el.innerHTML = `
+    <div class="finding-kicker"><span class="pulse"></span>Tactical finding · Cloud9 on Lotus</div>
+    <h2>Lotus B-site post-plants are the leak: ${h.converted} of ${h.planted} converted.</h2>
+    <p class="finding-deck">Cloud9 converted <button type="button" class="count-btn" data-open-site="B">${h.converted} of ${h.planted} B-site plants (${pct(h.rate, 1)})</button>, Wilson 95% CI ${pct(h.wilson[0], 1)}–${pct(h.wilson[1], 1)}, across ${h.series} series. On A and C combined it converted <button type="button" class="count-btn alt" data-open-site="other">${comp.converted} of ${comp.planted} (${pct(comp.rate, 1)})</button> — <b>${Math.abs(h.differencePp).toFixed(1)} points lower on B</b>. Opponents planted B ${oppB.planted} times in Cloud9's Lotus series and converted ${oppB.converted} (${pct(oppB.rate, 1)}).</p>
+    <div class="finding-sites">${cards}</div>
+    <div class="finding-practice">
+      <div>
+        <div class="pt">Practice next</div>
+        <p>Replay the <b>${lost} lost B-site post-plants</b>. For each, check whether the first post-plant duel was lost before a teammate could trade, then run B-site post-plant crossfire drills from B Pillars and B Upper.</p>
+      </div>
+      <div class="confidence">
+        <div class="pt">Confidence · exploratory</div>
+        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; economy, alive players and utility are not controlled. This is a review target, not a proven cause.</p>
+      </div>
+    </div>
+    <div class="finding-links">
+      <button type="button" data-open-site="B">View all ${h.planted} B-site rounds →</button>
+      <button type="button" id="finding-share">Copy link to this finding</button>
+      <span class="spacer"></span>
+      <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/docs/validation.md" target="_blank" rel="noopener">Validation &amp; method</a>
+    </div>
+    <details>
+      <summary>Method &amp; limits</summary>
+      <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Not controlled:</b> economy, players alive at plant, utility and post-plant positions. Full radar check, backtest and limits: docs/validation.md.</p>
+    </details>`;
+  el.querySelectorAll("[data-open-site]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openSite, "all")));
+  const share = $("#finding-share");
+  if (share) share.addEventListener("click", async () => {
+    const url = `${location.origin}${location.pathname}#finding=lotus-b`;
+    try { await navigator.clipboard.writeText(url); toast("Finding link copied"); }
+    catch { toast("Copy: " + url); }
+  });
+}
+
+function modalRows() {
+  if (!MODAL || !FINDING) return [];
+  const L = FINDING.lotus;
+  if (MODAL.view === "opp") return L.opponents[MODAL.site]?.rounds || [];
+  if (MODAL.site === "other") return [...L.team.A.rounds, ...L.team.C.rounds];
+  return L.team[MODAL.site]?.rounds || [];
+}
+
+function renderModal() {
+  const modal = $("#rounds-modal");
+  if (!MODAL || !FINDING) { modal.hidden = true; return; }
+  const L = FINDING.lotus;
+  const site = MODAL.site;
+  const comp = L.comparison;
+  const teamRows = site === "other" ? [...L.team.A.rounds, ...L.team.C.rounds] : L.team[site].rounds;
+  const all = [...teamRows].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+  const lost = all.filter((r) => !r.won);
+  const won = all.filter((r) => r.won);
+  let rows = all, title, sub;
+  if (site === "other") {
+    title = "Cloud9 on Lotus · A and C sites";
+    sub = `${comp.converted} of ${comp.planted} converted (${pct(comp.rate, 1)}) · Wilson 95% CI ${pct(comp.wilson[0], 1)}–${pct(comp.wilson[1], 1)} · ${comp.series} series. Sorted newest first.`;
+  } else if (MODAL.view === "opp") {
+    const v = L.opponents[site];
+    rows = [...v.rounds].sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+    title = `Opponents on Lotus · ${site} site`;
+    sub = `${v.converted} of ${v.planted} converted (${pct(v.rate, 1)}) · Wilson 95% CI ${pct(v.wilson[0], 1)}–${pct(v.wilson[1], 1)} · ${v.series} series · opponents in Cloud9's Lotus series.`;
+  } else {
+    const v = L.team[site];
+    title = `Cloud9 on Lotus · ${site} site`;
+    sub = `${v.converted} of ${v.planted} converted (${pct(v.rate, 1)}) · Wilson 95% CI ${pct(v.wilson[0], 1)}–${pct(v.wilson[1], 1)} · ${v.series} series. Sorted newest first.`;
+    if (MODAL.view === "lost") rows = lost;
+    if (MODAL.view === "won") rows = won;
+  }
+  $("#modal-title").textContent = title;
+  $("#modal-sub").textContent = sub;
+  const tabs = [];
+  if (site === "other") {
+    tabs.push(["all", `All ${all.length}`]);
+  } else {
+    tabs.push(["all", `All ${all.length}`], ["lost", `Lost ${lost.length}`], ["won", `Won ${won.length}`]);
+    const ov = L.opponents[site];
+    if (ov && ov.rounds.length) tabs.push(["opp", `Opponents ${ov.rounds.length}`]);
+  }
+  if (!tabs.some(([k]) => k === MODAL.view)) MODAL.view = "all";
+  $("#modal-tabs").innerHTML = tabs.map(([k, label]) => `<button type="button" data-view="${k}" class="${MODAL.view === k ? "on" : ""}">${esc(label)}</button>`).join("");
+  $("#modal-tabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    MODAL.view = b.dataset.view;
+    renderModal();
+  }));
+  $("#rounds-list").innerHTML = rows.length ? rows.map((r) => {
+    const seriesLine = `${r.series} · Game ${r.game} · Round ${r.round}`;
+    return `<div class="rrow ${MODAL.view === "opp" ? "opp" : ""}">
+      <div class="rd">${esc(r.date)}</div>
+      <div class="rm"><b>${esc(r.series)}</b><span title="${esc(seriesLine)} · round id ${esc(r.id)}">Game ${r.game} · Round ${r.round} · ${esc(r.id)}</span></div>
+      <div class="res ${r.won ? "won" : "lost"}">${r.won ? "WON" : "LOST"}</div>
+    </div>`;
+  }).join("") : `<p class="modal-sub">No rounds in this slice.</p>`;
+  modal.hidden = false;
+}
+
+function openRounds(site, view = "all") {
+  if (!FINDING) return;
+  MODAL = { site, view };
+  renderModal();
+}
+
+function closeRounds() {
+  MODAL = null;
+  const modal = $("#rounds-modal");
+  if (modal) modal.hidden = true;
+}
+
+function bindModal() {
+  const modal = $("#rounds-modal");
+  if (!modal) return;
+  $("#modal-close").addEventListener("click", closeRounds);
+  modal.querySelector("[data-close]").addEventListener("click", closeRounds);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeRounds(); });
+}
+
 function boxScore(v, d = 0) { return v == null ? "n/a" : (v * 100).toFixed(d) + "%"; }
 
 function renderBrief(t, side) {
@@ -553,6 +692,7 @@ async function init() {
   try {
     DATA = await (await fetch("data/scout.json")).json();
     BACKTEST = await (await fetch("data/backtest.json")).json().catch(() => null);
+    FINDING = await (await fetch("data/site_conversion.json")).json().catch(() => null);
   } catch (e) {
     document.body.insertAdjacentHTML("beforeend", `<div class="toast show">Could not load data/scout.json</div>`);
     return;
@@ -566,8 +706,11 @@ async function init() {
   populateMaps();
   document.querySelectorAll("#side-seg button").forEach((x) => x.classList.toggle("on", x.dataset.side === state.side));
   bindControls();
+  bindModal();
+  renderFinding();
   render();
   renderBacktest();
+  if (new URLSearchParams(location.hash.slice(1)).get("finding") === "lotus-b") openRounds("B", "all");
 }
 
 init().catch((err) => {
