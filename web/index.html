@@ -19,7 +19,7 @@
   <nav class="mainnav" id="mainnav" aria-label="Sections">
     <button type="button" data-view="scout" class="on">Opponent scout</button>
     <button type="button" data-view="utility">Utility map</button>
-    <button type="button" data-view="weapons">Weapon usage</button>
+    <button type="button" data-view="weapons">Weapon engagements</button>
     <button type="button" data-view="review">Review queue <span class="navcount" id="nav-queue-count">0</span></button>
     <button type="button" data-view="self">Self scout</button>
     <button type="button" data-view="methods">Methods</button>
@@ -76,6 +76,8 @@
         </div>
       </div>
 
+      <div id="priority"></div>
+
       <div class="kpis" id="kpis"></div>
 
       <div class="map-card panel">
@@ -115,13 +117,12 @@
     <aside class="reads">
       <div class="read-head">
         <div class="label">SCOUT READS</div>
-        <h2>What the tape says</h2>
+        <h2>What the event data shows</h2>
       </div>
-      <div id="priority"></div>
       <div id="insights" class="insights"></div>
 
       <div class="coach-card">
-        <div class="panel-head"><div><span class="label">COACH'S NEXT MOVE</span><b id="coach-title">Practice priorities</b></div><span class="unit" id="coach-base"></span></div>
+        <div class="panel-head"><div><span class="label">REVIEW PROMPTS</span><b id="coach-title">Questions before the block</b></div><span class="unit" id="coach-base"></span></div>
         <div id="coach-note" class="coach-note"></div>
         <div id="coach" class="coach-list"></div>
       </div>
@@ -173,6 +174,7 @@
             <span class="honest-chip">ORIGIN, NOT LANDING POINT</span>
           </div>
         </div>
+        <div class="map-hint" id="u-map-hint">Click any bin on the map to filter the rounds below. Click it again to clear.</div>
         <div class="map-stage" id="u-map-stage">
           <img id="u-map-img" alt="Map radar" draggable="false">
           <canvas id="u-heat" width="720" height="720"></canvas>
@@ -224,9 +226,9 @@
   <section id="view-weapons" class="view page-wrap" data-view-panel="weapons" hidden>
     <div class="view-head">
       <div>
-        <div class="eyebrow">WEAPON USAGE <span class="slash">/</span> OBSERVED ENGAGEMENTS</div>
+        <div class="eyebrow">WEAPON ENGAGEMENTS <span class="slash">/</span> OBSERVED EVENTS</div>
         <h1>Operator and Odin engagements</h1>
-        <p class="view-sub">Recorded kills and damage only. This feed has no buy-phase inventory, so this is not a purchase or hold-frequency tracker.</p>
+        <p class="view-sub">Observed Operator and Odin kill and damage events, by round, player and agent.</p>
       </div>
       <div class="view-actions">
         <button type="button" class="action-btn" id="w-queue-all">Add matching rounds to review</button>
@@ -247,7 +249,7 @@
     </div>
 
     <div class="honest-banner" id="w-honesty">
-      <b>Inventory limit:</b> GRID event feeds used here do not expose buy-phase purchases or weapons held without a recorded fight. These numbers count <b>observed engagement rounds</b> (a recorded Operator/Odin kill or damage event), divided by <b>all eligible rounds</b> on the selected side. “0 observed engagements” does not mean “0 purchases.”
+      <b>Kill and damage events only.</b> The feed does not expose buy-phase purchases or weapons held without a recorded fight. Rates divide <b>observed engagement rounds</b> by <b>all eligible rounds</b> on this side; “0 observed engagements” does not mean “0 purchases.”
     </div>
 
     <div class="w-kpis" id="w-kpis"></div>
@@ -272,7 +274,7 @@
           <div class="table-wrap"><table id="w-players"></table></div>
         </div>
         <div class="panel u-panel">
-          <div class="panel-head"><div><span class="label">Event timeline</span><b>By round</b></div><span class="unit" id="w-rounds-unit"></span></div>
+          <div class="panel-head"><div><span class="label">Event timeline</span><b>First observed event by round</b></div><span class="unit" id="w-rounds-unit"></span></div>
           <div id="w-timeline" class="timeline-list"></div>
         </div>
       </div>
@@ -293,7 +295,7 @@
       <div>
         <div class="eyebrow">REVIEW QUEUE <span class="slash">/</span> WATCH LIST</div>
         <h1>Rounds to watch, with the reason</h1>
-        <p class="view-sub">Add rounds from the Utility map, Weapon usage or Self scout. Duplicate rounds merge their reasons; filtering never invents a new round.</p>
+        <p class="view-sub">Add rounds from the Utility map, Weapon engagements or Self scout. Duplicate rounds merge their reasons; filtering never invents a new round.</p>
       </div>
       <div class="view-actions">
         <button type="button" class="action-btn" id="q-download">Download Markdown</button>
@@ -301,9 +303,10 @@
         <button type="button" class="ghost-btn danger" id="q-clear">Clear all</button>
       </div>
     </div>
+    <div class="q-summary" id="q-summary"></div>
     <div id="q-empty" class="panel empty-queue">
       <b>Your review queue is empty.</b>
-      <p>Open the <button type="button" class="link-btn" data-goto="utility">Utility map</button> or <button type="button" class="link-btn" data-goto="weapons">Weapon usage</button>, pick a slice, then add matching rounds. You can also add the 10 lost even-player Lotus B rounds from <button type="button" class="link-btn" data-goto="self">Self scout</button>.</p>
+      <p>Open the <button type="button" class="link-btn" data-goto="utility">Utility map</button> or <button type="button" class="link-btn" data-goto="weapons">Weapon engagements</button>, pick a slice, then add matching rounds. You can also add the 10 lost even-player Lotus B rounds from <button type="button" class="link-btn" data-goto="self">Self scout</button>.</p>
     </div>
     <div id="q-list" class="q-list"></div>
   </section>
@@ -325,7 +328,7 @@
     <div class="view-head">
       <div>
         <div class="eyebrow">METHODS <span class="slash">/</span> COVERAGE, LIMITS, HOLDOUT</div>
-        <h1>How Sightline reads the tape</h1>
+        <h1>How Sightline reads the feed</h1>
         <p class="view-sub">Opponent brief, statistical limits and the chronological holdout check. Every rate has a visible denominator and every positional layer names what the coordinate means.</p>
       </div>
     </div>

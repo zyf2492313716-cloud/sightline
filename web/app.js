@@ -23,7 +23,7 @@ const LAYERS = {
 
 const state = { view: "scout", team: "NRG", map: "lotus", side: "attack", layer: "plant" };
 const U = { team: "NRG", map: "lotus", side: "attack", agent: "", ability: "", bucket: "all", cell: null };
-const W = { team: "NRG", map: "lotus", side: "attack", weapon: "odin" };
+const W = { team: "Evil Geniuses", map: "icebox", side: "defense", weapon: "operator" };
 let DATA = null;
 let TACTICS = null;
 let BACKTEST = null;
@@ -274,9 +274,9 @@ function renderPriority() {
   const o = f.observed, b = f.baseline, g = f.gapPp > 0 ? `+${f.gapPp.toFixed(1)}` : f.gapPp.toFixed(1);
   const grade = f.evidence?.grade || "—";
   el.innerHTML = `<div class="priority-card">
-    <div class="pr-k"><span>PRIORITY READ · ${esc(f.label)}</span><span class="grade grade-${esc(grade)}">GRADE ${esc(grade)}</span></div>
+    <div class="pr-k"><span>PRIORITY REVIEW CANDIDATE · ${esc(f.label)}</span><span class="grade grade-${esc(grade)}">EVIDENCE GRADE ${esc(grade)}</span></div>
     <div class="pr-title">${esc(priorityTitle(f))}</div>
-    <div class="pr-meta"><b>${o.converted}/${o.rounds} (${pct1(o.rate)})</b> vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) map-matched · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
+    <div class="pr-meta"><b>${o.converted}/${o.rounds} (${pct1(o.rate)})</b> vs ${b.converted}/${b.rounds} (${pct1(b.rate)}) other opponents on ${esc(mapName(f.map))} ${esc(sideLabel(f.side))} · <b>${g} pts</b> · ${o.series} series · ${f.rounds?.length || o.rounds} rounds listed</div>
     <div class="pr-actions">
       <button type="button" class="mini-btn" id="priority-open">Open ${f.rounds?.length || o.rounds} rounds</button>
       <button type="button" class="mini-btn" id="priority-add">Add to review queue</button>
@@ -289,26 +289,33 @@ function renderPriority() {
   if (add) add.addEventListener("click", () => queueAddFinding(f));
 }
 
+function sideFirstBlood(t, side) {
+  const key = side === "attack" ? "attacker:firstkill" : "defender:firstkill";
+  const got = Object.values(t.markers?.[key] || {}).reduce((s, v) => s + Number(v || 0), 0);
+  const rounds = side === "attack" ? t.attack.rounds : t.defense.rounds;
+  return { got, rounds, rate: rounds ? got / rounds : null };
+}
 function renderKpis(t, side) {
   const base = baseline(state.team, state.map, side);
   const fb = t.firstBlood;
   const c9line = base == null ? "" : state.team === "Cloud9" ? " · self-scout" : ` · C9 ${pct(base)}`;
   if (side === "attack") {
     const a = t.attack;
+    const sfb = sideFirstBlood(t, side);
     $("#kpis").innerHTML = [
       kpi("Attack win rate", pct(a.winRate), "", `<b>${a.wins}W</b> of <b>${a.rounds}</b>${c9line}`, "hot"),
       kpi("Plant rate", pct(a.plantRate), "", `<b>${a.plants}</b> plants · avg <b>${num(a.avgPlantTime)}s</b>`, "warn"),
       kpi("Post-plant win", pct(a.postPlantRate), "", `<b>${a.postPlantWins ?? Math.round((a.postPlantRate || 0) * a.plants)}W</b> of <b>${a.plants}</b> plants`, "cool"),
-      kpi("First-blood rate", pct(fb.gotRate), "", `<b>${pct(fb.winAfterGot)}</b> after FK · <b>${pct(fb.winAfterLost)}</b> after lost`, ""),
+      kpi("First-blood rate", pct(sfb.rate), "", `<b>${sfb.got}</b> first kills in <b>${sfb.rounds}</b> rounds · wins <b>${pct(fb.winAfterGot)}</b> after FK`, ""),
     ].join("");
   } else {
     const d = t.defense;
-    const fbDef = d.rounds ? d.firstBloods / d.rounds : null;
+    const sfb = sideFirstBlood(t, side);
     $("#kpis").innerHTML = [
       kpi("Defense win rate", pct(d.winRate), "", `<b>${d.wins}W</b> of <b>${d.rounds}</b>${c9line}`, "hot"),
       kpi("Opp. plant rate", pct(d.oppPlantRate), "", `<b>${d.oppPlants}</b> plants in <b>${d.rounds}</b> rounds`, "warn"),
       kpi("Retake rate", pct(d.retakeRate), "", `<b>${d.retakeWins ?? Math.round((d.retakeRate || 0) * d.oppPlants)}W</b> of <b>${d.oppPlants}</b> planted rounds`, "cool"),
-      kpi("Def. first bloods", pct(fbDef), "", `<b>${d.firstBloods}</b> first kills · avg <b>${num(fb.avgTime)}s</b>`, ""),
+      kpi("First-blood rate", pct(sfb.rate), "", `<b>${sfb.got}</b> first kills in <b>${sfb.rounds}</b> defense rounds`, ""),
     ].join("");
   }
 }
@@ -396,11 +403,11 @@ function drawMap(t, side, layer) {
   tag.style.transform = peak.nx < 0.18 ? "translate(0,-125%)" : peak.nx > 0.82 ? "translate(-100%,-125%)" : "translate(-50%,-125%)";
   tag.style.color = color;
   tag.style.borderColor = hexA(color, 0.75);
-  tag.textContent = `PEAK · ${peak.dir.toUpperCase()} · ${pct(peak.share)}`;
+  tag.textContent = `TOP BIN · ${peak.dir.toUpperCase()} · ${peak.top.v}/${peak.total} MARKS (${pct(peak.share)})`;
 
   $("#marks-count").textContent = `${peak.total} marks · ${peak.cells} cells`;
   const label = layerLabel(side, layer).toLowerCase();
-  $("#map-foot").innerHTML = `${peak.total} ${label} plotted in ${peak.cells} occupied cells. The hottest cluster sits <b style="color:#e9f1ea">${esc(peak.dir)}</b> and holds <b style="color:#e9f1ea">${pct(peak.share)}</b> of the marks. Bin size: 1/${gridN} of the radar frame.`;
+  $("#map-foot").innerHTML = `${peak.total} ${label} plotted in ${peak.cells} occupied cells. The top 3×3 cluster sits <b style="color:#e9f1ea">${esc(peak.dir)}</b> and holds <b style="color:#e9f1ea">${peak.top.v} of ${peak.total} marks (${pct(peak.share)})</b>. Bin size: 1/${gridN} of the radar frame.`;
 }
 
 function hexA(hex, a) {
@@ -476,20 +483,20 @@ function renderInsights(t, side) {
   const hotLine = pk
     ? `The hottest ${side === "attack" ? "plant" : "death"} cluster sits <b>${esc(pk.dir)}</b> and holds <b>${pct(pk.share)}</b> of the marks.`
     : "No positional cluster in this sample yet.";
+  const sfb = sideFirstBlood(t, side);
   let cards;
   if (side === "attack") {
-    const tempo = a.avgPlantTime == null ? "an unknown tempo" : a.avgPlantTime < 95 ? "a fast tempo" : a.avgPlantTime > 112 ? "a patient, late timing" : "a measured tempo";
     cards = [
-      ["PLANT TEMPO", `Plants in <b>${pct(a.plantRate)}</b> of attack rounds, averaging a plant at <b>${num(a.avgPlantTime)}s</b> — ${tempo}.`],
+      ["PLANT TIMING", `Plants in <b>${pct(a.plantRate)}</b> of attack rounds; average plant time <b>${num(a.avgPlantTime)}s</b> after barrier drop.`],
       ["POST-PLANT", `Turns <b>${pct(a.postPlantRate)}</b> of plants into round wins across <b>${a.plants}</b> plants.`],
-      ["FIRST BLOOD", `Takes first blood in <b>${pct(fb.gotRate)}</b> of rounds. Wins <b>${pct(fb.winAfterGot)}</b> when they get it, <b>${pct(fb.winAfterLost)}</b> when they lose it.`],
+      ["FIRST BLOOD", `Takes first blood in <b>${pct(sfb.rate)}</b> of attack rounds (<b>${sfb.got}</b> of <b>${sfb.rounds}</b>). Across both sides, wins <b>${pct(fb.winAfterGot)}</b> after getting it and <b>${pct(fb.winAfterLost)}</b> after losing it.`],
       ["HOT ZONE", hotLine],
     ];
   } else {
     cards = [
       ["PLANT EXPOSURE", `Opponents plant in <b>${pct(d.oppPlantRate)}</b> of defense rounds (<b>${d.oppPlants}</b> plants).`],
-      ["RETAKES", `Converts <b>${pct(d.retakeRate)}</b> of opponent plants into round wins.`],
-      ["FIRST BLOOD", `Takes the opening duel in <b>${d.firstBloods}</b> defense rounds; overall first-blood rate is <b>${pct(fb.gotRate)}</b>, win rate <b>${pct(fb.winAfterGot)}</b> after it.`],
+      ["RETAKES", `Converts <b>${pct(d.retakeRate)}</b> of opponent plants into round wins across <b>${d.oppPlants}</b> plants.`],
+      ["FIRST BLOOD", `Takes first blood in <b>${pct(sfb.rate)}</b> of defense rounds (<b>${sfb.got}</b> of <b>${sfb.rounds}</b>). Across both sides, wins <b>${pct(fb.winAfterGot)}</b> after getting it.`],
       ["HOT ZONE", hotLine],
     ];
   }
@@ -546,12 +553,12 @@ function coachPlan(t, side) {
       action: "Add one fast split from the less-used attack lane so the defence cannot settle into its default before your first contact.",
     }, a.plants, a.rounds, ca.plants, ca.rounds));
     if (!rows.length) rows.push({
-      tag: "HOLD THE STRUCTURE",
-      gap: `No gap over 5 points on the main attack splits vs Cloud9`,
-      action: "Keep the current default and review the hottest plant cell for the first timeout adjustment.",
+      tag: "NO 5+ PT SPLIT GAP",
+      gap: `Cloud9 split comparison on attack: no gap over 5 points (${a.rounds} vs ${ca.rounds} rounds)`,
+      action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
     return {
-      base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`,
+      base: `Cloud9 split comparison · ${DATA.maps[state.map].name}`,
       note: `${a.rounds} attack rounds vs Cloud9 ${ca.rounds}. Gaps over 5 points trigger a review item, not a significance claim.`,
       items: rows.slice(0, 2),
     };
@@ -578,12 +585,12 @@ function coachPlan(t, side) {
       action: "Review the first-blood timing chart before changing agents. Practice the first two rotations so the team can trade without giving up the site.",
     }, d.firstBloods, d.rounds, cd.firstBloods, cd.rounds));
     if (!rows.length) rows.push({
-      tag: "HOLD THE STRUCTURE",
-      gap: `No gap over 5 points on the main defense splits vs Cloud9`,
-      action: "Keep the current setup and use the hottest opponent plant cell as the first timeout adjustment.",
+      tag: "NO 5+ PT SPLIT GAP",
+      gap: `Cloud9 split comparison on defense: no gap over 5 points (${d.rounds} vs ${cd.rounds} rounds)`,
+      action: "Read the priority review candidate above for the opponent-baseline signal. Use this panel only for the Cloud9 split comparison, not as a verdict on the priority item.",
     });
     return {
-      base: `Compared with Cloud9 on ${DATA.maps[state.map].name}`,
+      base: `Cloud9 split comparison · ${DATA.maps[state.map].name}`,
       note: `${d.rounds} defense rounds vs Cloud9 ${cd.rounds}. Gaps over 5 points trigger a review item, not a significance claim.`,
       items: rows.slice(0, 2),
     };
@@ -614,7 +621,7 @@ function renderBacktest() {
     <p class="fine">Paired series-cluster bootstrap (${pb.clusters} series clusters, ${pb.resamples.toLocaleString()} resamples, model minus baseline): attack plant rate MAE difference ${signed(pb.maeDiffPts)} points, 95% CI ${signed(pb.ciLowPts)} to ${signed(pb.ciHighPts)}, model better in ${Math.round(pb.probModelBetter * 100)}% of draws; attack win rate ${signed(ab.maeDiffPts)} points, 95% CI ${signed(ab.ciLowPts)} to ${signed(ab.ciHighPts)}, ${Math.round(ab.probModelBetter * 100)}%; defense ${signed(db.maeDiffPts)} points, 95% CI ${signed(db.ciLowPts)} to ${signed(db.ciHighPts)}, ${Math.round(db.probModelBetter * 100)}%.</p>
     <p class="fine">${esc(BACKTEST.method)}</p>
     <table class="mini"><thead><tr><th>Held-out series</th><th>Prior rounds</th><th>Model</th><th>Actual</th></tr></thead><tbody>${examples}</tbody></table>
-    <p class="fine">Gaps in Coach's next move are a soft prior for where to look next, not a match prediction.</p>
+    <p class="fine">Gaps in review prompts are a soft prior for where to look next, not a match prediction.</p>
   </details>`;
 }
 
@@ -1348,9 +1355,9 @@ function renderUtility() {
   setSelect(teamSel, teams.map((t) => [t, teamName(t) + (t === "Cloud9" ? " (self)" : "")]), U.team);
   setSelect(mapSel, utilMapList(U.team).map((m) => [m, `${mapName(m)}`]), U.map);
   const agents = utilAgents(U.team, U.map, U.side).sort((a, b) => agentCastTotal(U.team, U.map, U.side, b) - agentCastTotal(U.team, U.map, U.side, a));
-  setSelect(agentSel, agents.map((a) => [a, `${titleCase(a)} · ${agentCastTotal(U.team, U.map, U.side, a)} casts`]), U.agent);
+  setSelect(agentSel, agents.map((a) => [a, `${titleCase(a)} · ${agentCastTotal(U.team, U.map, U.side, a)} all-ability casts`]), U.agent);
   const abs = utilAbilities(U.team, U.map, U.side, U.agent).sort((a, b) => (TACTICS.utility[U.team][U.map][U.side][U.agent][b].casts - TACTICS.utility[U.team][U.map][U.side][U.agent][a].casts));
-  setSelect(abSel, abs.map((a) => [a, `${abilityLabel(a)} · ${abilityMeta(a).group}`]), U.ability);
+  setSelect(abSel, abs.map((a) => [a, `${abilityLabel(a)} · ${TACTICS.utility[U.team][U.map][U.side][U.agent][a].casts} casts`]), U.ability);
   if (bucketSel) bucketSel.value = U.bucket;
   document.querySelectorAll("#u-side button").forEach((b) => b.classList.toggle("on", b.dataset.side === U.side));
   const slice = utilSlice();
@@ -1425,6 +1432,10 @@ function renderUtility() {
   }).join("") : `<div class="fine">No contributing rounds in this selection.</div>`;
   $("#u-queue-all").disabled = !rounds.length;
   $("#u-queue-visible").disabled = !rounds.length;
+  $("#u-queue-all").textContent = `Add ${rounds.length} matching round${rounds.length === 1 ? "" : "s"}`;
+  $("#u-queue-visible").textContent = `Add shown (${rounds.length})`;
+  const hint = $("#u-map-hint");
+  if (hint) hint.hidden = !filtered.casts;
   // bind via delegation; store filter props for add
   window.__uFilterLine = filterLine;
   window.__uReasonBase = `Utility map · ${ab} (${group}) · ${ag} · ${bucketPhrase}${cellPhrase}`;
@@ -1452,7 +1463,7 @@ function addCurrentUtilityRounds() {
     if (queueAddRound(meta, "utility", reason, { team: U.team, map: U.map, side: U.side, filter: window.__uFilterLine })) n++;
   }
   saveQueue();
-  toast(`${n} utility round${n === 1 ? "" : "s"} added to review queue`);
+  toast(`${n} utility round${n === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue`);
 }
 
 /* ================= weapons ================= */
@@ -1530,8 +1541,8 @@ function renderWeapons() {
   document.querySelectorAll("#w-weapon button").forEach((b) => b.classList.toggle("on", b.dataset.weapon === W.weapon));
   const slice = weaponSlice();
   const mn = mapName(W.map), tn = teamName(W.team), wl = WEAPON_LABEL[W.weapon] || W.weapon;
-  const filterLine = `Weapon usage · ${tn} · ${mn} · ${sideLabel(W.side)} · ${wl}`;
-  $("#w-honesty").innerHTML = `<b>Inventory limit:</b> GRID event feeds used here do not expose buy-phase purchases or weapons held without a recorded fight. These numbers count <b>observed engagement rounds</b> (a recorded ${wl} kill or damage event), divided by <b>all eligible rounds</b> on the selected side. “0 observed engagements” does not mean “0 purchases.”`;
+  const filterLine = `Weapon engagements · ${tn} · ${mn} · ${sideLabel(W.side)} · ${wl}`;
+  $("#w-honesty").innerHTML = `<b>Kill and damage events only.</b> The feed does not expose buy-phase purchases or weapons held without a recorded fight. Rates divide <b>observed engagement rounds</b> (a recorded ${wl} kill or damage event) by <b>all eligible rounds</b>; “0 observed engagements” does not mean “0 purchases.”`;
   if (!slice) {
     $("#w-kpis").innerHTML = [ukpi("Observed kills", "0", "", "no recorded events", ""), ukpi("Kill rounds", "0", "", "no recorded events", ""), ukpi("Damage rounds", "0", "", "no recorded events", ""), ukpi("Engagement rounds", "0", "", "no recorded events", "hot"), ukpi("Opening kills", "0", "", "no recorded events", ""), ukpi("Series", "0", "", `${esc(tn)} · ${esc(mn)}`, "")].join("");
     $("#w-players").innerHTML = `<tbody><tr><td class="pname">No recorded ${esc(wl)} engagements in this slice</td></tr></tbody>`;
@@ -1547,11 +1558,11 @@ function renderWeapons() {
   }
   const rate = slice.eligibleRounds ? slice.rounds / slice.eligibleRounds : null;
   $("#w-kpis").innerHTML = [
-    ukpi("Observed kills", String(slice.kills), "", `${slice.killRounds} kill rounds · ${slice.openingKills} opening`, "warn"),
+    ukpi("Observed kills", String(slice.kills), "", `${slice.killRounds} kill rounds · ${slice.openingKills} opening kills`, "warn"),
     ukpi("Kill rounds", String(slice.killRounds), `/${slice.eligibleRounds}`, `${pct1(slice.eligibleRounds ? slice.killRounds / slice.eligibleRounds : null)} of eligible rounds`, ""),
     ukpi("Damage rounds", String(slice.damageRounds), `/${slice.eligibleRounds}`, `${slice.damageEvents} damage events · ${slice.damageTotal} damage`, "cool"),
     ukpi("Observed engagement rounds", String(slice.rounds), `/${slice.eligibleRounds}`, `${pct1(rate)} of all ${esc(sideLabel(W.side))} rounds`, "hot"),
-    ukpi("Opening kills", String(slice.openingKills), "", "first kill of the round", ""),
+    ukpi("Opening kills", String(slice.openingKills), "", "first kill of the round; 0 = none observed", ""),
     ukpi("Series", String(slice.series), "", `${esc(tn)} · ${esc(mn)}`, ""),
   ].join("");
   $("#w-players").innerHTML = slice.players.length
@@ -1559,19 +1570,23 @@ function renderWeapons() {
     : `<tbody><tr><td class="pname">No player events</td></tr></tbody>`;
   const roundsDesc = [...slice.roundsList].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
   const maxEv = Math.max(1, ...roundsDesc.map((r) => (r.events || []).length));
-  $("#w-rounds-unit").textContent = `${roundsDesc.length} rounds · newest first`;
-  $("#w-timeline").innerHTML = roundsDesc.length ? roundsDesc.slice(0, 18).map((r) => {
+  $("#w-rounds-unit").textContent = `${roundsDesc.length} rounds · first event from barrier drop`;
+  const tlRows = roundsDesc.slice(0, 18).map((r) => {
     const evs = r.events || [];
     const k = evs.filter((e) => e.kind === "kill").length;
     const dmgEvents = evs.filter((e) => e.kind === "damage");
     const dmgSum = dmgEvents.reduce((s, e) => s + (e.damage || 0), 0);
-    const label = `${r.date} · ${r.series} G${r.game} R${r.round} · ${k} kill${k === 1 ? "" : "s"}${dmgEvents.length ? `, ${dmgEvents.length} damage event${dmgEvents.length === 1 ? "" : "s"} (${dmgSum})` : ""}${r.opening ? " · opening kill" : ""}`;
+    const times = evs.map((e) => e.time).filter((x) => Number.isFinite(x));
+    const t0 = times.length ? Math.min(...times) : null;
+    const pos = t0 == null ? 0 : Math.max(0, Math.min(100, (t0 / 90) * 100));
+    const label = `${r.date} · ${r.series} G${r.game} R${r.round} · first event ${t0 == null ? "—" : `${t0.toFixed(1)}s`} · ${k} kill${k === 1 ? "" : "s"}${dmgEvents.length ? `, ${dmgEvents.length} damage event${dmgEvents.length === 1 ? "" : "s"} (${dmgSum})` : ""}${r.opening ? " · opening kill" : ""}`;
     return `<div class="tl-row ${k ? "kill" : ""}" title="${esc(label)}">
-      <span>G${esc(r.game)} R${esc(r.round)}</span>
-      <span class="tl-track"><span class="tl-bar" style="width:${Math.max(6, (evs.length / maxEv) * 100)}%"></span></span>
-      <span>${k}K</span>
+      <span class="tl-id">G${esc(r.game)} R${esc(r.round)}</span>
+      <span class="tl-track"><span class="tl-mark" style="left:${pos}%"></span></span>
+      <span class="tl-val">${k}K${t0 == null ? "" : ` · ${t0.toFixed(1)}s`}</span>
     </div>`;
-  }).join("") : `<div class="fine">No recorded events.</div>`;
+  }).join("");
+  $("#w-timeline").innerHTML = tlRows ? `<div class="tl-axis-row"><span></span><span class="tl-axis"><i>0s</i><i>30s</i><i>60s</i><i>90s</i></span><span></span></div>${tlRows}` : `<div class="fine">No recorded events.</div>`;
   $("#w-map-title").textContent = `${wl} · ${tn} on ${mn}`;
   $("#w-legend").innerHTML = `<span class="legend"><i style="background:#ff6d6d"></i>kill</span> <span class="legend"><i style="background:#ffb454"></i>damage</span>`;
   $("#w-map-foot").innerHTML = `<b>${slice.rounds}</b> observed engagement rounds of <b>${slice.eligibleRounds}</b> eligible ${esc(sideLabel(W.side))} rounds (${pct1(rate)}). <b>${slice.kills}</b> kills in <b>${slice.killRounds}</b> rounds; <b>${slice.damageEvents}</b> damage events in <b>${slice.damageRounds}</b> rounds. Dots are event positions binned to 36×36 (jittered inside bin); kills and damage in the same round count once in engagement rounds.`;
@@ -1587,13 +1602,15 @@ function renderWeapons() {
     const times = evs.map((e) => e.time).filter((x) => x != null);
     const t0 = times.length ? `${Math.min(...times).toFixed(1)}s` : "—";
     const players = [...new Set(evs.map((e) => e.player))];
-    const detail = `${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""} · ${dmgEvents.length} dmg events (${dmgSum}) · ${esc(players.join(", "))} · first ${esc(t0)}`;
+    const detail = `${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening kill)" : ""} · ${dmgEvents.length} dmg events (${dmgSum}) · ${esc(players.join(", "))} · first ${esc(t0)}`;
     return roundCardHtml(r, detail, "data-w-add", r.id, "wcard");
   }).join("");
   $("#w-queue-all").disabled = !slice.roundsList.length;
   $("#w-queue-visible").disabled = !slice.roundsList.length;
+  $("#w-queue-all").textContent = `Add ${roundsDesc.length} matching round${roundsDesc.length === 1 ? "" : "s"}`;
+  $("#w-queue-visible").textContent = `Add shown (${roundsDesc.length})`;
   window.__wFilterLine = filterLine;
-  window.__wReasonBase = `Weapon usage · ${wl} · ${tn} on ${mn} · ${sideLabel(W.side)}`;
+  window.__wReasonBase = `Weapon engagements · ${wl} · ${tn} on ${mn} · ${sideLabel(W.side)}`;
 }
 function addCurrentWeaponRounds() {
   if (!TACTICS || !W_ROUND_MAP.size) return;
@@ -1603,11 +1620,11 @@ function addCurrentWeaponRounds() {
     const k = evs.filter((e) => e.kind === "kill").length;
     const dEvs = evs.filter((e) => e.kind === "damage");
     const dmgSum = dEvs.reduce((s, e) => s + (e.damage || 0), 0);
-    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
+    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening kill)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
     if (queueAddRound(r, "weapon", reason, { team: W.team, map: W.map, side: W.side, filter: window.__wFilterLine })) n++;
   }
   saveQueue();
-  toast(`${n} weapon round${n === 1 ? "" : "s"} added to review queue`);
+  toast(`${n} weapon round${n === 1 ? "" : "s"} added · ${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"} in queue`);
 }
 
 /* ================= review queue view ================= */
@@ -1615,9 +1632,14 @@ function renderQueueView() {
   const empty = $("#q-empty"), list = $("#q-list");
   if (!empty || !list) return;
   updateQueueCount();
-  if (!QUEUE.length) { empty.hidden = false; list.innerHTML = ""; return; }
+  const summary = $("#q-summary");
+  if (!QUEUE.length) {
+    empty.hidden = false; list.innerHTML = "";
+    if (summary) summary.textContent = "0 unique rounds in queue";
+    return;
+  }
   empty.hidden = true;
-  const badge = { utility: "Utility map", weapon: "Weapon usage", self: "Self scout", scout: "Scout brief" };
+  const badge = { utility: "Utility map", weapon: "Weapon engagements", self: "Self scout", scout: "Scout brief" };
   const sorted = [...QUEUE].sort((a, b) => String(b.date + b.id).localeCompare(String(a.date + a.id)));
   const groups = new Map();
   for (const it of sorted) {
@@ -1625,11 +1647,16 @@ function renderQueueView() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(it);
   }
+  if (summary) {
+    const seriesTotal = new Set(QUEUE.map((x) => x.seriesId || x.series).filter(Boolean)).size;
+    const reasonTotal = QUEUE.reduce((n, x) => n + (x.reasons?.length || 0), 0);
+    summary.innerHTML = `<b>${QUEUE.length} unique round${QUEUE.length === 1 ? "" : "s"}</b> · ${groups.size} group${groups.size === 1 ? "" : "s"} · ${seriesTotal} series · ${reasonTotal} reasons kept`;
+  }
   list.innerHTML = [...groups.entries()].map(([key, items]) => {
     const seriesCount = new Set(items.map((x) => x.seriesId || x.series).filter(Boolean)).size;
     return `<div class="q-group-head"><b>${esc(key)}</b><span>${items.length} round${items.length === 1 ? "" : "s"} · ${seriesCount} series</span></div>` + items.map((it) => `<div class="q-card kind-${esc(it.kind)}">
     <div>
-      <div class="qc-top"><span class="q-badge">${esc(badge[it.kind] || it.kind)}</span><span class="qc-title">${esc(teamName(it.team))} · ${esc(mapName(it.map))} · ${esc(sideLabel(it.side))} · G${esc(it.game)} R${esc(it.round)}</span></div>
+      <div class="qc-top"><span class="q-badge">${esc(badge[it.kind] || it.kind)}</span><span class="qc-title">${esc(teamName(it.team))} · ${esc(mapName(it.map))} · ${esc(sideLabel(it.side))} · G${esc(it.game)} R${esc(it.round)}</span>${it.reasons.length > 1 ? `<span class="q-merged">${it.reasons.length} reasons merged</span>` : ""}</div>
       <div class="qc-meta">${esc(it.date)} · ${esc(it.series)} · ${it.won === true ? "WON" : it.won === false ? "LOST" : "—"} · ${esc(it.id)}</div>
       ${it.title ? `<div class="qc-meta">${esc(it.title)}</div>` : ""}
       <ul class="qc-reasons">${it.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
@@ -1792,7 +1819,7 @@ function bindTacticsControls() {
     const k = evs.filter((e) => e.kind === "kill").length;
     const dEvs = evs.filter((e) => e.kind === "damage");
     const dmgSum = dEvs.reduce((s, e) => s + (e.damage || 0), 0);
-    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
+    const reason = `${window.__wReasonBase} · ${k} kill${k === 1 ? "" : "s"}${r.opening ? " (opening kill)" : ""}, ${dEvs.length} damage event${dEvs.length === 1 ? "" : "s"}${dmgSum ? ` (${dmgSum} dmg)` : ""}`;
     queueAddRound(r, "weapon", reason, { team: W.team, map: W.map, side: W.side, filter: window.__wFilterLine });
     saveQueue();
     toast("Round added to review queue");

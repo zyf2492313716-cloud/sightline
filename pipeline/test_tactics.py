@@ -62,7 +62,7 @@ def main():
     check((nrg_lotus_odin["kills"], nrg_lotus_odin["rounds"], nrg_lotus_odin["eligibleRounds"]) == (11, 7, 30), "NRG Lotus attack Odin slice")
     check(nrg_lotus_odin["openingKills"] == 0, "Odin opening kills")
 
-    for phrase in ["Cast origins", "ORIGIN, NOT LANDING POINT", "Inventory limit", "observed engagement rounds", "does not mean “0 purchases.”"]:
+    for phrase in ["Cast origins", "ORIGIN, NOT LANDING POINT", "Kill and damage events only", "observed engagement rounds", "does not mean “0 purchases.”"]:
         check(phrase in HTML, f"honesty phrase missing: {phrase}")
     for bad in ["placement heatmap", "purchase tracker", "hold probability"]:
         check(bad.lower() not in HTML.lower(), f"forbidden phrase in HTML: {bad}")
