@@ -90,6 +90,8 @@ What the check shows:
 
 One visual nuance: a handful of plant markers sit on the edge of a site outline rather than inside the green glow. That is expected because players can plant on the outer lip of a site; nearest-centre assignment still sends them to the correct site.
 
+Utility map resolution: cast origins are binned into a fixed 36×36 radar grid (bin width 1/36 of the frame). The "7×7 cluster" is seven bins wide on that display grid, about 19% of the frame across, not a tactical boundary. Bin width was fixed for display and was not tuned for statistical significance; changing it changes which cast origins share a cell, so the 15-of-27 concentration is descriptive and resolution-dependent.
+
 ## Seed and data scope
 
 - 19 Cloud9 series, 965 rounds, 10 maps, 2025 VCT Americas, GRID official event feed obtained through `cloud9esports/stl-hackathon-2026-grid-starter`.
@@ -255,7 +257,7 @@ Both runs passed on 2026-12-31 after the R13 revision, in headless Google Chrome
 - self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
 - default-scout worked example: the NRG on Lotus attack card shows `Worked example: 5 defensive rounds`, the R11 3v1 line and `not an automatic recommendation`; its `Open the 5-round queue` link equals the generated queue token and opens the five-round queue in a fresh context;
 - weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
-- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order comparison A (5v4), comparison B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `#q-practice` downloads a 5-round practice block with `Start with these three`, blank `What I saw / What I would change / Owner` fields and the limits, committed as [`docs/examples/sightline-practice-block.md`](examples/sightline-practice-block.md); `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order comparison A (5v4), comparison B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `#q-practice` downloads a 5-round practice block with `Start with these three`, a 10-minute run of show with rounds 4–5 marked overflow, one round-specific question per card, blank `What I saw / Counter / rehearsal / Owner` fields and the limits, committed as [`docs/examples/sightline-practice-block.md`](examples/sightline-practice-block.md); `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
 - mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
 - no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
 
@@ -276,11 +278,13 @@ Final 2027-01-01 R14 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_cas
 |---|---|
 | `docs/examples/nrg-lotus-defensive-review.md` | `1ab9b756055dc3e3423a1fa90efc3d7f336f2318199faff84ed3f02f94b32f84` |
 | `docs/examples/nrg-lotus-queue-coverage.md` | `b5467782f44b471125d485bb56d68a9693cb2573eca105834c257fe5ededbef9` |
-| `docs/examples/sightline-practice-block.md` | `26e293bd938cd1c97c7bb6a776bfa9bc6e5b7361d42fa7874207f01406a3e3ce` |
+| `docs/examples/sightline-practice-block.md` | `7027514230fee2459cee74f1607e934e14161f06c6d74f008476606f3b874f62` |
 | `pipeline/fixtures/nrg-lotus-defense-queue.json` | `054ce1b7afc0d9e8cdf46f777bafe6eef22f93db762451ec00e498511ddbc0bc` |
 | `pipeline/fixtures/nrg-lotus-queue-coverage.json` | `831e7f28e751399584e5be80a8f9ed234646dfeb8d3c071231bc650be9ed43ac` |
 | `web/worked-case.js` | `dce635dca319f7720efb9169c519ff67ebce5cd845ad8d8e41fe9bc33ee87df3` |
 | `web/worked-review.html` | `a2271fcafc6da85748c1aada62d7c30972a798fcdfd770f8212ba5050954eca9` |
+| `web/app.js` | `cc43c24a6c4fc2c04b0a4d0ab70f7b0f74f09379bbf83dd6526122d45b787498` |
+| `web/index.html` | `3c170812cafed53f05f2936a2b0d4db91b91e2a45d5336ff9208d845bb60bcd1` |
 | `pipeline/nrg_lotus_case.py` | `18ffb34704a9538d64763ff6b48df018fbbed7a58aa55ffd76a9c656ba5ebf7d` |
 | `pipeline/queue_coverage.py` | `be60f280e2539c490e410a5ed7d144c52d6083e7988dde8f95ba7e850a8d1859` |
 

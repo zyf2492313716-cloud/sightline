@@ -254,7 +254,10 @@ def run(base_url, shots_dir=None):
         assert pb.startswith("# Sightline practice block\n"), pb[:60]
         assert "5 rounds · 2025 VCT Americas GRID sample" in pb
         assert pb.count("\n### ") == 5, pb.count("\n### ")
-        assert "## Start with these three" in pb and "What I saw:" in pb and "What I would change:" in pb and "Owner:" in pb
+        assert "## Start with these three" in pb and "What I saw:" in pb and "Counter / rehearsal:" in pb and "Owner:" in pb
+        assert "## 10-minute run of show" in pb and "0:00–2:00" in pb and "7:00–10:00" in pb
+        assert "Overflow / cut first if time runs short: rounds 4–5 (2 remaining)." in pb
+        assert "Question: What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53" in pb
         assert "3v1 at 0:46" in pb and "defused at 1:27" in pb and "No human coach has reviewed" in pb
         assert not err3, err3
         ctx3.close()

@@ -232,6 +232,48 @@ function todayLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function roundReviewQuestion(it) {
+  const text = `${it.title || ""} ${(it.reasons || []).join(" ")}`.toLowerCase();
+  if (text.includes("3v1 at 0:46") || text.includes("comparison b")) return "What changed between 3v1 at 0:46 and Ethan's kill on OXY at 0:53: utility, position or trade?";
+  if (text.includes("comparison a") || text.includes("5v4 at plant")) return "5v4 at plant, defused at 1:27: which first post-plant exchange kept Cloud9 ahead?";
+  if (text.includes("behind-state") || text.includes("4v5 at plant")) return "4v5 at plant, defused at 1:38: what let Cloud9 win player-down, and is it repeatable?";
+  if (text.includes("no-plant") || text.includes("no plant")) {
+    if (it.won === true) return "No plant and a 5-to-4 kill edge, last kill at 1:18: what stopped the plant before it started?";
+    return "No plant and a 5-to-1 kill deficit by 1:00: where did Cloud9 lose the map before the plant?";
+  }
+  if (it.kind === "utility") return "Did the recorded cast change the next duel, or did the team win without it?";
+  if (it.kind === "weapons") return "Was the engagement set up by utility or a timing read, and could it be repeated?";
+  if (it.kind === "scout") return "Which part of this round would you copy, and which part depends on the opponent's mistake?";
+  return "What single VOD detail would change how you defend this round next time?";
+}
+
+function practiceRunOfShow(n) {
+  if (!n) return ["- No rounds queued; nothing to time."];
+  let slots;
+  if (n >= 3) {
+    slots = [
+      ["0:00–2:00", "Round 1 — name the first duel or utility exchange"],
+      ["2:00–5:00", "Round 2 — the contrast round; spend the extra minute on the turn"],
+      ["5:00–7:00", "Round 3 — check whether the same pattern repeats"],
+      ["7:00–10:00", "Close — compare notes, name one rehearsal and one owner"],
+    ];
+  } else if (n === 2) {
+    slots = [
+      ["0:00–4:00", "Round 1 — watch and mark"],
+      ["4:00–7:00", "Round 2 — watch and mark"],
+      ["7:00–10:00", "Close — compare notes, name one rehearsal and one owner"],
+    ];
+  } else {
+    slots = [
+      ["0:00–7:00", "Round 1 — watch, mark and name the counter"],
+      ["7:00–10:00", "Close — name one rehearsal and one owner"],
+    ];
+  }
+  const out = slots.map(([t, label]) => `- ${t} ${label}`);
+  if (n > 3) out.push(`- Overflow / cut first if time runs short: rounds 4–${n} (${n - 3} remaining).`);
+  return out;
+}
+
 function practiceBlockMarkdown() {
   const ordered = [...QUEUE].sort(compareQueueOrder);
   const first = ordered.slice(0, 3);
@@ -249,6 +291,9 @@ function practiceBlockMarkdown() {
     "## Start with these three",
     ...(first.length ? first.map((it, i) => `${i + 1}. ${it.date} · ${it.series} · G${it.game} R${it.round} — ${it.title || it.reasons[0] || "queued review round"}`) : ["- No rounds queued."]),
     "",
+    "## 10-minute run of show",
+    ...practiceRunOfShow(ordered.length),
+    "",
     "## Questions for every round",
     "- What did the event line leave out that the VOD shows?",
     "- What was the first duel or utility exchange, and was it traded?",
@@ -264,7 +309,8 @@ function practiceBlockMarkdown() {
     lines.push(`- Team: ${teamName(it.team || "—")} · Map: ${mapName(it.map || "—")} · Side: ${sideLabel(it.side || "attack")} · Result: ${it.won === true ? "won" : it.won === false ? "lost" : "n/a"}`);
     if (it.title) lines.push(`- Detail: ${it.title}`);
     for (const r of it.reasons) lines.push(`- Record: ${r}`);
-    lines.push("- What I saw:", "", "- What I would change:", "", "- Owner:", "");
+    lines.push(`- Question: ${roundReviewQuestion(it)}`);
+    lines.push("- What I saw:", "", "- Counter / rehearsal:", "", "- Owner:", "");
   });
   lines.push(
     "## Close the block",
