@@ -317,6 +317,26 @@ function priorityTitle(f) {
   return `${tn} on ${mn}: ${f.label}`;
 }
 
+function renderWorkedCase(t, side) {
+  const el = $("#worked-case");
+  if (!el) return;
+  const w = window.SIGHTLINE_WORKED_CASE;
+  if (!w || state.team !== "NRG" || state.map !== "lotus" || side !== "attack") {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = `<div class="worked-case">
+    <div class="wc-copy">
+      <span class="wc-kicker">Worked example · prepared from the GRID feed, not an automatic recommendation</span>
+      <b>${esc(w.label)}</b>
+      <span>${esc(w.note)}</span>
+    </div>
+    <a class="wc-link" id="worked-case-open" href="${esc(w.href)}">Open the 5-round queue →</a>
+  </div>`;
+}
+
 function renderPriority() {
   const el = $("#priority");
   if (!el) return;
@@ -616,7 +636,7 @@ function coachPlan(t, side) {
     if (plant != null && plant >= 5) rows.push(attach({
       tag: "ENTRY / PLANT",
       gap: `Plants ${pct(a.plantRate)} vs Cloud9 ${pct(ca.plantRate)} (+${plant} pts)`,
-      action: "Rehearse a 30-second default and two mid-round adjustments. Compare how the opponent reaches a plant before late defaults force a low-percentage retake.",
+      action: `${teamName(state.team)} plant ${a.plants} of ${a.rounds} attack rounds on ${DATA.maps[state.map].name} (${pct(a.plantRate)}) versus Cloud9 ${pct(ca.plantRate)}${a.avgPlantTime != null ? `; average plant time ${num(a.avgPlantTime)}s` : ""}. Start with the priority card rounds and check which utility or angle created the entry before changing a default.`,
     }, a.plants, a.rounds, ca.plants, ca.rounds));
     const lost = ppDelta(fb.winAfterLost, cfb.winAfterLost);
     if (lost != null && lost >= 5) rows.push(attach({
@@ -949,7 +969,7 @@ function renderBriefing() {
       <a href="https://github.com/zyf2492313716-cloud/sightline/blob/main/pipeline/opponent_findings.py" target="_blank" rel="noopener">Findings engine</a>
     </div>
     <div class="briefing-others">
-      <div class="bo-head">Showing ${1 + others.length} of ${BRIEFING.scanned.eligible} eligible comparison rows · ${BRIEFING.scanned.comparisons} scanned · full table in <a href="data/findings.json" target="_blank" rel="noopener">findings.json</a></div>
+      <div class="bo-head">Showing ${1 + others.length} of ${BRIEFING.scanned.eligible} eligible comparison rows, including the featured row${inc ? " · 1 monitor-only row below is not counted" : ""} · ${BRIEFING.scanned.comparisons} scanned · full table in <a href="data/findings.json" target="_blank" rel="noopener">findings.json</a></div>
       ${rows}
       ${inc ? `<div class="bo-inconclusive"><b>Monitor only · NOT eligible · Grade ${esc(inc.evidence?.grade || "D")} (${esc(inc.evidence?.label || "Inconclusive")}):</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}${inc.evidence ? `<div class="bo-evidence">${esc((inc.evidence.reasons || []).join("; "))}.</div>` : ""}</div>` : ""}
     </div>
@@ -1149,6 +1169,7 @@ function render() {
   if (!LAYERS[side].some((l) => l.key === state.layer)) state.layer = side === "attack" ? "plant" : "opp_plant";
   renderHeader(t, side);
   renderPriority();
+  renderWorkedCase(t, side);
   renderKpis(t, side);
   renderLayers();
   drawMap(t, side, state.layer);

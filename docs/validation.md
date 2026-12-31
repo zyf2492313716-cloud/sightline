@@ -243,7 +243,7 @@ Or against the deployed Pages build:
 SIGHTLINE_BASE_URL=https://zyf2492313716-cloud.github.io/sightline/web/ python3 pipeline/test_coach_flow.py
 ```
 
-Both runs passed on 2026-12-31 after commit `b60766f`, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
+Both runs passed on 2026-12-31 after the R9 revision, in headless Google Chrome at 1440×900 and 390×844. The test uses a fresh browser context (empty localStorage) and asserts:
 
 - default brief: NRG on Lotus 27 of 30 attack rounds; priority button reads `Add all 30 rounds to review`; both review prompts are visible at 1440×900; personnel totals are labelled across both sides with `65 map rounds`;
 - open-30 modal lists 30 rows; adding all 30 writes 30 unique queue rows;
@@ -251,27 +251,30 @@ Both runs passed on 2026-12-31 after commit `b60766f`, in headless Google Chrome
 - review queue: `30 unique rounds · 1 group · 3 series · 34 reasons kept`, 30 cards, 4 merged cards;
 - copy share link: a second fresh browser context opens the clipboard URL and restores the same 30 ids and 34 reasons;
 - download Markdown: 30 round headings, 34 `Why it is here` lines; reload keeps the same summary;
-- Methods: `Showing 4 of 17 eligible comparison rows`, `54.5% vs 81.2%` on the MIBR Lotus plant-rate row in both the comparison row and its note (no 81.3 or 54.6 variant), and the old absolute `Every rate has a visible denominator` sentence is gone;
+- Methods: `Showing 4 of 17 eligible comparison rows, including the featured row`, `1 monitor-only row below is not counted`, `54.5% vs 81.2%` on the MIBR Lotus plant-rate row in both the comparison row and its note (no 81.3 or 54.6 variant), and the old absolute `Every rate has a visible denominator` sentence is gone;
 - self scout: `10 lost even-player rounds · 14 lost B plants overall`; practice copy starts with the 10 even-player rounds and ends with the remaining 4 lost B plants;
+- default-scout worked example: the NRG on Lotus attack card shows `Worked example: 5 defensive rounds`, the R11 3v1 line and `not an automatic recommendation`; its `Open the 5-round queue` link equals the generated queue token and opens the five-round queue in a fresh context;
 - weapons: `Mean t` header with the definition note below the table; singular `damage event` in round detail;
-- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order matched pair A (5v4), matched pair B (3v2), Behind-state example (4v5), two No-plant controls; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
+- worked defensive-review queue: 5 unique rounds · 1 group · 2 series · 5 reasons kept, all five badge `Defense review`, group `Cloud9 · Lotus · defense`; card order matched pair A (5v4), matched pair B (3v2), Behind-state example (4v5), two No-plant contrasts; reason text includes `3v1 at 0:46`, `Ethan killed OXY at 0:53`, `defused at 1:27` and `defused at 1:38`; `compareQueueOrder` passes an all-triples transitivity check on a mixed defense/scout/utility list and sorts priority tiers first;
 - mobile 390×844: document scroll width does not exceed the viewport; all six nav buttons are inside the viewport across two wrapped rows; first-blood KPI reads `14 first kills in 30 attack rounds` with no clipped `.kpi .b` element; timing axis starts at `<45` with its width note; personnel table wrapper scrolls horizontally and exposes the Plant column; the prepared 20-round share link still shows 20 cards;
 - no page errors, no console errors and no responses at or above HTTP 400 on the tested pages.
 
-`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if either committed file drifts. The five queued rounds follow stated pick rules, not a ranked model output:
+`pipeline/nrg_lotus_case.py --check` rebuilds the worked example from the GRID feed and fails if the Markdown, queue JSON, `web/worked-case.js` entry data or the short `web/worked-review.html` redirect drifts. The five queued rounds follow stated pick rules, not a ranked model output:
 
 - R4 and R11: C-site plants in the same game with Cloud9 one player ahead at the plant, one win (5v4) and one loss (3v2). R11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); the pair matches site, game and lead size, not total alive or economy.
 - R15: the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A), from the 2025-08-30 game.
 - R6 and R9: two of the three no-plant rounds and the two in the 2025-01-18 game, one Cloud9 win and one loss. The third, 2025-03-21 G1 R18, was a loss and is not queued.
 
-The script now also rebuilds the five-round timeline table from GRID event timestamps relative to freeze end, rounded down to the whole second. It asserts that pre-plant kill counts agree with the event-replayed alive counts at the plant and that no queued round has a revive or reversal. R15 has one Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is shown separately and not counted as a duel.
+The script now also rebuilds the five-round timeline table from GRID event timestamps relative to freeze end, rounded down to the whole second. It asserts that pre-plant kill counts agree with the event-replayed alive counts at the plant and that no queued round has a revive or reversal. R15 has one Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is shown separately and not counted as an enemy kill. The text states the R11 sequence explicitly (3v2 at plant, 3v1 at 0:46, then Ethan killed OXY, v1c and mitch at 0:53, 1:05 and 1:16) and calls Rounds 6 and 9 no-plant contrasts rather than experimental controls.
 
-Committed 2026-12-31 as `b60766f` with `docs/validation.md` following in the next commit:
+Final 2026-12-31 revision hashes (rebuilt by `python3 pipeline/nrg_lotus_case.py`):
 
 | File | SHA-256 |
 |---|---|
-| `docs/examples/nrg-lotus-defensive-review.md` | `e0562336590428346ab0f100186d6e9c555b8f4d1ab9eff24d8405a7a18e068f` |
-| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `47358d224056376dcb99b6056edc7f73b8291511ced8e357d43c834b3157e9a8` |
-| `pipeline/nrg_lotus_case.py` | `06c9d45971116a8e0ea5e27636e5b332a87a3b1f8d5734216bae9f3b8879dcb9` |
+| `docs/examples/nrg-lotus-defensive-review.md` | `358114a696bf41821ff3cd21da85ec8f4ba9311438ed96d2a8785a197cf9467a` |
+| `pipeline/fixtures/nrg-lotus-defense-queue.json` | `860b3ee1b6ee1ea67934bceff80ceef06f3ad065b7bbeec2857e9d56d56032b2` |
+| `web/worked-case.js` | `65e3ca47bc0aa0f3b6c427eb39fb178c82f2be9b670c36cc45919f3288dedac5` |
+| `web/worked-review.html` | `f69b850cc4bfd012e80cb9ebe16d006971405ab089f3f44cb90162e1b3516662` |
+| `pipeline/nrg_lotus_case.py` | `dbcc0f837b0babf78b8fc0b32124e5cd162468db7e8e3c77df0643230e246454` |
 
 The defensive review states counts and feed-recorded event times only: 30 NRG Lotus attack rounds, 27 plants, Cloud9 11 wins with 10 after a plant and 1 without a plant, the observed player-count and site splits, and the five queued timelines. It makes no causal claim, does not estimate time saved and has not been validated by a coach.

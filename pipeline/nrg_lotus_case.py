@@ -24,6 +24,8 @@ import site_conversion as sc  # noqa: E402
 
 OUT_MD = ROOT / "docs" / "examples" / "nrg-lotus-defensive-review.md"
 OUT_JSON = HERE / "fixtures" / "nrg-lotus-defense-queue.json"
+OUT_JS = ROOT / "web" / "worked-case.js"
+OUT_HTML = ROOT / "web" / "worked-review.html"
 LIVE_BASE = "https://zyf2492313716-cloud.github.io/sightline/web/"
 
 # Chosen by stated rules before any VOD was watched:
@@ -248,23 +250,23 @@ def build_queue(rows):
         won = r["c9Won"]
         if label == "pair_a":
             title = "Start here · matched pair A · post-plant C9 win · 5v4 at plant · Site C"
-            reason = "C9 ahead at plant on C (5 alive vs NRG 4) and converted · compare with matched pair B in Round 11: same site and +1 lead, but 3v2 at plant"
+            reason = "5v4 at plant (0:49) → first C9 post-plant kill at 1:13 → C9 recorded 4 kills and conceded 3 → defused at 1:27 · compare with matched pair B in Round 11: same site and +1 lead, but 3v2 at plant"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
         elif label == "pair_b":
             title = "Start here · matched pair B · post-plant C9 loss · 3v2 at plant · Site C"
-            reason = "C9 ahead at plant on C (3 alive vs NRG 2) and lost · same site and +1 lead as Round 4, but 3v2 at plant rather than 5v4"
+            reason = "3v2 at plant (0:44) → 3v1 at 0:46 (v1c killed FNS) → Ethan killed OXY at 0:53, v1c at 1:05 and mitch at 1:16 · same site and +1 lead as Round 4, but 3v2 rather than 5v4"
             filt = "NRG Lotus attack · post-plant · C9 ahead at plant · Site C"
         elif label == "comeback":
             title = "Behind-state example · post-plant C9 win · 4v5 at plant · Site A"
-            reason = "C9 behind at the A plant (4 alive vs NRG 5) and won · latest of the two behind-state wins in the sample"
+            reason = "4v5 at plant (1:09) → C9 recorded 5 post-plant kills and conceded 1 → defused at 1:38 (Cloud9 teamkill at 1:27 after all NRG players were dead) · latest of the two behind-state wins"
             filt = "NRG Lotus attack · post-plant · C9 behind at plant · Site A"
         elif label == "control_win":
-            title = "No-plant control · Cloud9 won"
-            reason = "No-plant C9 win · NRG never planted · compare with the no-plant loss in Round 9"
+            title = "No-plant contrast · Cloud9 won"
+            reason = "No plant → C9 recorded 5 kills to NRG 4 → last kill at 1:18 · compare with the no-plant loss in Round 9"
             filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
         else:
-            title = "No-plant control · Cloud9 lost"
-            reason = "No-plant C9 loss · compare with the no-plant win in Round 6"
+            title = "No-plant contrast · Cloud9 lost"
+            reason = "No plant → NRG recorded 5 kills to C9 1 → round ended at 1:00 · compare with the no-plant win in Round 6"
             filt = "NRG Lotus attack vs Cloud9 defense · no plant · 2025-01-18"
         items.append({
             "id": r["id"], "kind": "defense", "date": r["date"], "series": r["series"],
@@ -302,10 +304,10 @@ def render_md(rows, items, token, timelines):
         result = "Cloud9 won" if r["c9Won"] else "NRG won"
         why = {
             "pair_a": "Start here. Matched pair A: C9 +1 alive at a C plant (5v4); converted.",
-            "pair_b": "Start here. Matched pair B: same site and +1 lead as pair A, but 3v2 at plant; lost.",
+            "pair_b": "Start here. Matched pair B: same site and +1 lead as pair A, but 3v2 at plant; lost after leading 3v1.",
             "comeback": "Behind-state example: C9 down a player at the A plant (4v5); won. Latest of two behind-state wins.",
-            "control_win": "No-plant control: one of two no-plant rounds in the same game; Cloud9 won.",
-            "control_loss": "No-plant control: the other no-plant round in the same game; lost.",
+            "control_win": "No-plant contrast: one of two no-plant rounds in the same game; Cloud9 won.",
+            "control_loss": "No-plant contrast: the other no-plant round in the same game; lost.",
         }[label]
         picked_rows.append(
             f"| {r['date']} · {r['event']} · G{r['game']} R{r['round']} | {site} | {alive} | {result} | {why} |"
@@ -320,11 +322,13 @@ def render_md(rows, items, token, timelines):
         timeline_rows.append(
             f"| G{r['game']} R{r['round']} | {plant} | {t['preC9']}–{t['preNRG']} | {post} | {other} | {t['end']} | {t['endType']} | {'Cloud9 won' if r['c9Won'] else 'NRG won'} |"
         )
-    md = f"""# NRG on Lotus: where Cloud9's defensive rounds were actually decided
+    md = f"""# NRG on Lotus: Cloud9's defensive results by plant state
 
-Across the three 2025 VCT Americas series where Cloud9 defended Lotus against NRG, Cloud9 won 11 of 30 defensive rounds. Ten of those 11 wins came after NRG had planted. One came from stopping the plant.
+Across the three 2025 VCT Americas series where Cloud9 defended Lotus against NRG, Cloud9 won 11 of 30 defensive rounds. Ten of those 11 wins came after NRG had planted. One came in a round without a plant.
 
-That changes the review question. "Stop the plant" describes one win. The larger pile is post-plant defence: 10 wins and 17 losses after the spike went down.
+That changes the review question. "Stop the plant" describes one win. The larger pile is post-plant defence: 10 wins and 17 losses after the spike went down. The sharper split is player count at the plant: Cloud9 won 6 of 7 rounds with a one-player lead, 2 of 6 even rounds and 2 of 14 rounds when behind.
+
+One round shows why the order matters. In Round 11 Cloud9 reached the C plant at 3v2, then went up 3v1 at 0:46 when v1c killed FNS. The remaining NRG player, Ethan, then killed OXY at 0:53, v1c at 1:05 and mitch at 1:16. Cloud9 lost from 3v1.
 
 [Open the 5-round review queue]({url})
 
@@ -372,13 +376,13 @@ C is both the most frequent plant site (15 of 27) and the lowest Cloud9 conversi
 
 ## Five-round review order
 
-Watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 15, the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A). Keep Round 6 and Round 9 as the no-plant control if there is time.
+Watch Round 4 and Round 11 first: same game, same C site, Cloud9 one player ahead at the plant, one converted and one lost. Then watch Round 15, the latest of the two rounds Cloud9 won while behind at the plant (4v5 at A). Keep Round 6 and Round 9 as the no-plant contrast if there is time.
 
 Five rounds are queued in that order. The pick rules were written before any VOD was watched:
 
 - **Matched pair (Rounds 4 and 11):** C-site plants in the same game where Cloud9 had a one-player lead at the plant. Round 11 is the only C-site round in the sample where Cloud9 led at the plant and lost (4 of 5 such rounds were wins); Round 4 is a same-game 5v4 win as the comparison. The pair matches site, game and the size of the lead, not total alive: Round 4 plants at 5v4, Round 11 at 3v2. Economy, agents, utility and positions are not matched.
 - **Behind-state example (Round 15):** the latest of the two rounds Cloud9 won after reaching the plant behind. It is one look at the more common behind state (2 wins in 14), not a matched control.
-- **No-plant controls (Rounds 6 and 9):** two of the three no-plant rounds in the sample and the two in the same game, split one win and one loss. The third, 2025-03-21 G1 R18, was also a loss and is not queued.
+- **No-plant contrasts (Rounds 6 and 9):** two of the three no-plant rounds in the sample and the two in the same game, split one win and one loss. They are comparison examples, not experimental controls. The third, 2025-03-21 G1 R18, was also a loss and is not queued.
 
 | Round | Site | Alive at plant | Result | Why it is here |
 |---|---|---|---|---|
@@ -386,25 +390,25 @@ Five rounds are queued in that order. The pick rules were written before any VOD
 
 ### What the event record shows
 
-Clocks are seconds after the end of freeze time, taken from GRID event timestamps and rounded down to the whole second. Kill counts are `player-killed-player` events by team: C9–NRG. None of these five rounds has a revive or reversal in the feed. Round 15 also has a Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is listed separately and not counted as a duel.
+Clocks are seconds after the end of freeze time, taken from GRID event timestamps and rounded down to the whole second. Kill counts are `player-killed-player` events by team: C9–NRG. None of these five rounds has a revive or reversal in the feed. Round 15 also has a Cloud9 teamkill at 1:27, after all five NRG players were dead and before the defuse; it is listed separately and not counted as an enemy kill.
 
 | Round | Plant | Kills before plant | Kills after plant | Other deaths | Round ended | Final action | Result |
 |---|---|---:|---:|---|---:|---|---|
 {chr(10).join(timeline_rows)}
 
-Read across the two C-site lead rounds. Cloud9 got the first post-plant kill in both: at 1:13 in Round 4 and at 0:46 in Round 11. The record then splits. In Round 4 Cloud9 traded three deaths for four NRG kills and defused at 1:27. In Round 11 NRG won the next three duels, at 0:53, 1:05 and 1:16. In Round 15 Cloud9 was down a player at the plant and still took five of the six post-plant duels, defusing at 1:38. In Round 9 NRG got the first kill at 0:08 and won five duels to one; Round 6 went the other way, 5–4 to Cloud9, with the last kill at 1:18.
+Read across the two C-site lead rounds. Cloud9 got the first post-plant kill in both: at 1:13 in Round 4 and at 0:46 in Round 11. The record then splits. In Round 4 Cloud9 recorded four post-plant kills and conceded three deaths, and defused at 1:27. In Round 11, after the 3v1 at 0:46, Ethan killed all three remaining Cloud9 players at 0:53, 1:05 and 1:16. That is the review clip: how a 3v1 became a 0v1 loss. In Round 15 Cloud9 was down a player at the plant and still recorded five of the six post-plant kills, defusing at 1:38. In Round 9 NRG got the first kill at 0:08 and recorded five kills to one; Round 6 went the other way, 5–4 to Cloud9, with the last kill at 1:18.
 
-The feed records duel order and clock times, not spacing, utility or economy, so it can point the VOD review at those minutes but cannot say why a duel went one way.
+The feed records kill order and clock times, not spacing, utility or economy, so it can point the VOD review at those minutes but cannot say why a kill went one way.
 
 Open the queue: {url}
 
-The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue opens in that review order: cards 1 and 2 are marked Start here, card 3 is the behind-state example, cards 4 and 5 are no-plant controls. Each title carries the state at plant and the contrast so a card can be read without reopening this page.
+The same five rounds are in `pipeline/fixtures/nrg-lotus-defense-queue.json` (compact share payload). The queue opens in that review order: cards 1 and 2 are marked Start here, card 3 is the behind-state example, cards 4 and 5 are no-plant contrasts. Each card carries its event sequence in the reason line. Each title carries the state at plant and the contrast so a card can be read without reopening this page.
 
 ## Questions for the review session
 
-1. **No plant (Rounds 6 and 9):** Round 9 conceded the first kill at 0:08 and lost five duels to one. Round 6 went 5–4 to Cloud9 and ended at 1:18. What differed in the first contact and the site anchor?
-2. **Matched C-site leads (Rounds 4 and 11):** both C plants, both Cloud9 +1 alive, 5v4 in Round 4 and 3v2 in Round 11. Both got the first post-plant kill, then Round 4 closed with four NRG kills and a defuse at 1:27 while Round 11 lost the next three duels. What changed in trade spacing and utility left after the plant?
-3. **Behind-state example (Round 15):** down a player at the 4v5 A plant, Cloud9 took five of six post-plant duels and defused at 1:38 after conceding one duel at 1:16. What held the retake together after that death?
+1. **No plant (Rounds 6 and 9):** Round 9 conceded the first kill at 0:08 and lost five kills to one. Round 6 went 5–4 to Cloud9 and ended at 1:18. What differed in the first contact and the site anchor?
+2. **Matched C-site leads (Rounds 4 and 11):** both C plants, both Cloud9 +1 alive, 5v4 in Round 4 and 3v2 in Round 11. Both got the first post-plant kill, then Round 4 closed with four NRG kills and a defuse at 1:27 while Round 11 lost from 3v1. What changed in spacing and utility left after the plant?
+3. **Behind-state example (Round 15):** down a player at the 4v5 A plant, Cloud9 recorded five of six post-plant kills and defused at 1:38 after conceding a kill at 1:16. What held the retake together after that death?
 
 These are VOD prompts. They are not claims that one action caused the result.
 
@@ -437,6 +441,30 @@ def main():
     timelines = load_timelines(rows)
     token = encode_queue(items)
     md = render_md(rows, items, token, timelines)
+    worked_js = (
+        "window.SIGHTLINE_WORKED_CASE = "
+        + json.dumps({
+            "label": "Worked example: 5 defensive rounds",
+            "note": "Cloud9 reached 3v1 after the C plant in R11 and still lost. Compare with R4.",
+            "href": f"#view=review&queue={token}",
+            "source": "docs/examples/nrg-lotus-defensive-review.md",
+        }, ensure_ascii=False)
+        + ";\n"
+    )
+    worked_html = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline: worked example review queue</title>
+<meta http-equiv="refresh" content="0; url=./#view=review&amp;queue={token}">
+</head>
+<body>
+<p><a href="./#view=review&amp;queue={token}">Open the Sightline five-round worked-example review queue</a></p>
+<script>location.replace("./#view=review&queue={token}");</script>
+</body>
+</html>
+"""
     payload = {
         "generatedBy": "pipeline/nrg_lotus_case.py",
         "source": "GRID event feed via pipeline/site_conversion.py; timelines from feed timestamps relative to freeze end",
@@ -459,6 +487,10 @@ def main():
             problems.append(str(OUT_MD))
         if not OUT_JSON.exists() or OUT_JSON.read_text() != js:
             problems.append(str(OUT_JSON))
+        if not OUT_JS.exists() or OUT_JS.read_text() != worked_js:
+            problems.append(str(OUT_JS))
+        if not OUT_HTML.exists() or OUT_HTML.read_text() != worked_html:
+            problems.append(str(OUT_HTML))
         if problems:
             print("Out of date: " + ", ".join(problems))
             return 1
@@ -466,8 +498,12 @@ def main():
         return 0
     OUT_MD.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    OUT_JS.parent.mkdir(parents=True, exist_ok=True)
     OUT_MD.write_text(md)
     OUT_JSON.write_text(js)
+    OUT_JS.write_text(worked_js)
+    OUT_HTML.write_text(worked_html)
     print(f"wrote {OUT_MD.relative_to(ROOT)} and {OUT_JSON.relative_to(ROOT)}")
     print(f"queue token {len(token)} chars; 30 rounds, 27 plants, C9 11 wins (10 post-plant, 1 no-plant)")
     return 0

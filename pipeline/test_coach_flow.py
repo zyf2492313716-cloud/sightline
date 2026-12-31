@@ -167,7 +167,9 @@ def run(base_url, shots_dir=None):
         page.goto(base_url.rstrip("/") + "/#view=methods", wait_until="networkidle")
         page.wait_for_function("() => document.querySelector('#briefing')?.textContent.includes('Showing 4 of 17')", timeout=15000)
         body = page.text_content("#view-methods")
-        assert "Showing 4 of 17 eligible comparison rows" in body
+        assert "Showing 4 of 17 eligible comparison rows, including the featured row" in body
+        assert "1 monitor-only row below is not counted" in body
+        assert "Showing 4 of 17 eligible comparison rows · " not in body
         assert "54.5% vs 81.2%" in body and "54.5% vs 81.3%" not in body, "rounding mismatch on MIBR plant-rate row"
         assert "54.5% vs 81.2%" in page.inner_text("#briefing .briefing-others")
         assert "54.6% vs 81.2%" not in page.inner_text("#briefing .briefing-others")
@@ -206,7 +208,15 @@ def run(base_url, shots_dir=None):
         page3 = ctx3.new_page()
         err3 = []
         page3.on("pageerror", lambda err: err3.append(str(err)))
-        page3.goto(base_url.rstrip("/") + f"/#view=review&queue={token}", wait_until="networkidle")
+        page3.goto(base_url, wait_until="networkidle")
+        page3.wait_for_selector("#worked-case-open", timeout=15000)
+        entry_text = page3.inner_text("#worked-case")
+        assert "Worked example: 5 defensive rounds" in entry_text
+        assert "Cloud9 reached 3v1 after the C plant in R11 and still lost. Compare with R4." in entry_text
+        assert "not an automatic recommendation" in entry_text.lower()
+        entry_href = page3.get_attribute("#worked-case-open", "href")
+        assert entry_href == f"#view=review&queue={token}", entry_href[:80]
+        page3.goto(base_url.rstrip("/") + "/" + entry_href, wait_until="networkidle")
         page3.wait_for_function("() => document.querySelector('#q-summary')?.textContent.includes('5 unique rounds')", timeout=15000)
         assert page3.inner_text("#q-summary") == "5 unique rounds · 1 group · 2 series · 5 reasons kept"
         assert page3.locator("#q-list .q-card").count() == 5
@@ -216,10 +226,11 @@ def run(base_url, shots_dir=None):
         assert "matched pair A" in cards.nth(0).inner_text(), "review order should start with matched pair A"
         assert "matched pair B" in cards.nth(1).inner_text()
         assert "Behind-state example" in cards.nth(2).inner_text()
-        assert "No-plant control" in cards.nth(3).inner_text() and "No-plant control" in cards.nth(4).inner_text()
+        assert "No-plant contrast" in cards.nth(3).inner_text() and "No-plant contrast" in cards.nth(4).inner_text()
         qtext = page3.text_content("#q-list").lower()
         assert "cloud9 · lotus · defense" in qtext
         assert "5v4 at plant" in qtext and "3v2 at plant" in qtext and "4v5 at plant" in qtext
+        assert "3v1 at 0:46" in qtext and "ethan killed oxy at 0:53" in qtext and "defused at 1:27" in qtext and "defused at 1:38" in qtext
         assert "2v3 at plant" not in qtext
         order = page3.evaluate("""async () => {
           const { compareQueueOrder } = await import("./app.js");
