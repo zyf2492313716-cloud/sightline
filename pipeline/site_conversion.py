@@ -22,6 +22,7 @@ import json
 import math
 import os
 import pathlib
+import random
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -90,6 +91,15 @@ def world_to_norm(maps, map_name, x, y):
 
 
 def read_rounds(maps, series_rows):
+    """Replay GRID events into rounds with an event-sourced alive set.
+
+    Alive at plant is not 5 minus kill events: a kill can be reversed by a
+    player-!killed-player correction, and a dead player can return through a
+    Sage revive or a self-revive (Phoenix/Clove). The replay applies kills,
+    kill corrections, revives and plant corrections in feed order, then
+    snapshots the live roster at the plant. Kills after the round is finished
+    are ignored, as before.
+    """
     rounds = []
     for row in series_rows:
         sid = row["series_id"]
@@ -101,8 +111,20 @@ def read_rounds(maps, series_rows):
 
         def finish(rt):
             if rt:
+                rt.pop("_alive", None)
+                rt.pop("_players_team", None)
+                rt.pop("_kill_log", None)
+                rt["state_flags"] = dict(rt.pop("_flags", {}))
                 rounds.append(rt)
                 state["round"] = None
+
+        def player_team(rt, pid, raw_state):
+            if pid is None:
+                return None
+            raw = (raw_state or {}).get("teamId")
+            if raw is not None:
+                return str(raw)
+            return rt["_players_team"].get(str(pid))
 
         with zstd.open(feed, "rt", encoding="utf-8") as fh:
             for line in fh:
@@ -116,6 +138,19 @@ def read_rounds(maps, series_rows):
                             finish(state["round"])
                         st = a.get("state", {})
                         m = (st.get("map") or {}).get("name", "").lower()
+                        teams = {str(tm["id"]): tm.get("name") for tm in st.get("teams", [])}
+                        sides = {str(tm["id"]): tm.get("side") for tm in st.get("teams", [])}
+                        alive = {}
+                        players_team = {}
+                        for tm in st.get("teams", []):
+                            tid = str(tm["id"])
+                            pids = set()
+                            for p in tm.get("players", []) or []:
+                                if p.get("id") is not None:
+                                    pid = str(p["id"])
+                                    pids.add(pid)
+                                    players_team[pid] = tid
+                            alive[tid] = pids
                         state["round"] = {
                             "sid": sid,
                             "series": row["teams"],
@@ -123,44 +158,104 @@ def read_rounds(maps, series_rows):
                             "event": row["event"],
                             "game_id": st.get("id"),
                             "map": m,
-                            "teams": {tm["id"]: tm.get("name") for tm in st.get("teams", [])},
-                            "sides": {tm["id"]: tm.get("side") for tm in st.get("teams", [])},
+                            "teams": teams,
+                            "sides": sides,
                             "winner_id": None,
                             "plant": None,
                             "round_start": now.isoformat() if now else None,
-                            "deaths": {tm["id"]: 0 for tm in st.get("teams", [])},
+                            "deaths": {tid: 0 for tid in teams},
                             "first_blood_team": None,
+                            "_alive": alive,
+                            "_players_team": players_team,
+                            "_kill_log": [],
+                            "_flags": {"revives": 0, "reversals": 0, "teamkills": 0, "selfkills": 0, "orphanReversals": 0},
                         }
-                    elif et == "player-killed-player":
+                    elif et in ("player-killed-player", "player-selfkilled-player", "player-teamkilled-player"):
                         rt = state["round"]
                         if not rt:
                             continue
-                        tt = (ev.get("target") or {}).get("state") or {}
-                        vteam = tt.get("teamId")
-                        vteam = str(vteam) if vteam is not None else None
-                        ateam = ((a.get("state") or {}).get("teamId"))
-                        ateam = str(ateam) if ateam is not None else None
+                        target = ev.get("target") or {}
+                        tt = target.get("state") or {}
+                        pid = str(target.get("id") or tt.get("id")) if (target.get("id") is not None or tt.get("id") is not None) else None
+                        vteam = player_team(rt, pid, tt)
+                        if vteam is None:
+                            continue
+                        rt["_alive"].setdefault(vteam, set()).discard(pid)
                         if vteam in rt["deaths"]:
                             rt["deaths"][vteam] += 1
-                        if rt["first_blood_team"] is None and ateam:
-                            rt["first_blood_team"] = ateam
+                        if et == "player-killed-player":
+                            killer = a.get("id")
+                            killer = str(killer) if killer is not None else None
+                            ateam = player_team(rt, killer, a.get("state") or {})
+                            rt["_kill_log"].append({
+                                "killer": killer, "victim": pid, "attacker_team": ateam, "reversed": False,
+                            })
+                        elif et == "player-selfkilled-player":
+                            rt["_flags"]["selfkills"] += 1
+                        else:
+                            rt["_flags"]["teamkills"] += 1
+                    elif et in ("player-selfrevived-player", "player-revived-player"):
+                        rt = state["round"]
+                        if not rt:
+                            continue
+                        target = ev.get("target") or {}
+                        tt = target.get("state") or {}
+                        pid = str(target.get("id") or tt.get("id")) if (target.get("id") is not None or tt.get("id") is not None) else None
+                        vteam = player_team(rt, pid, tt)
+                        if vteam is not None and pid is not None:
+                            rt["_alive"].setdefault(vteam, set()).add(pid)
+                            rt["_players_team"].setdefault(pid, vteam)
+                            rt["_flags"]["revives"] += 1
+                    elif et == "player-!killed-player":
+                        rt = state["round"]
+                        if not rt:
+                            continue
+                        target = ev.get("target") or {}
+                        tt = target.get("state") or {}
+                        pid = str(target.get("id") or tt.get("id")) if (target.get("id") is not None or tt.get("id") is not None) else None
+                        vteam = player_team(rt, pid, tt)
+                        killer = a.get("id")
+                        killer = str(killer) if killer is not None else None
+                        if vteam is not None and pid is not None:
+                            rt["_alive"].setdefault(vteam, set()).add(pid)
+                        found = None
+                        for k in reversed(rt["_kill_log"]):
+                            if not k["reversed"] and k["killer"] == killer and k["victim"] == pid:
+                                k["reversed"] = True
+                                found = k
+                                break
+                        if found is None:
+                            rt["_flags"]["orphanReversals"] += 1
+                        else:
+                            rt["_flags"]["reversals"] += 1
                     elif et == "player-completed-plantBomb":
                         rt = state["round"]
                         if not rt:
                             continue
                         st = a.get("state", {})
                         pos = (st.get("game") or {}).get("position") or {}
-                        tid = str(a.get("id"))
+                        tid = str(a.get("id")) if a.get("id") is not None else None
                         pteam = str(st.get("teamId")) if st.get("teamId") is not None else None
                         if pteam is None:
                             pteam = next((k for k, v in rt["teams"].items() if v == st.get("name")), None)
+                        first_team = next(
+                            (k["attacker_team"] for k in rt["_kill_log"]
+                             if not k["reversed"] and k["attacker_team"] and k["attacker_team"] != rt["_players_team"].get(k["victim"])),
+                            None,
+                        )
                         rt["plant"] = {
                             "team_id": pteam,
                             "team": rt["teams"].get(pteam),
                             "n": world_to_norm(maps, rt["map"], pos.get("x"), pos.get("y")),
-                            "alive": {tid: max(0, 5 - rt["deaths"].get(tid, 0)) for tid in rt["teams"]},
-                            "first_blood_team": rt["first_blood_team"],
+                            "alive": {team_id: len(pids) for team_id, pids in rt["_alive"].items()},
+                            "legacy_alive": {team_id: max(0, 5 - rt["deaths"].get(team_id, 0)) for team_id in rt["teams"]},
+                            "first_blood_team": first_team,
+                            "state_flags": dict(rt["_flags"]),
                         }
+                    elif et == "player-!completed-plantBomb":
+                        rt = state["round"]
+                        if rt and rt.get("plant"):
+                            rt["plant"] = None
                     elif et == "team-won-round":
                         rt = state["round"]
                         if not rt:
@@ -233,9 +328,119 @@ def site_record(rows):
                 "aliveDef": r.get("alive_def"),
                 "adv": r.get("adv"),
                 "firstBlood": r.get("first_blood"),
+                "revives": ((r.get("plant") or {}).get("state_flags") or r.get("state_flags") or {}).get("revives", 0),
+                "killReversals": ((r.get("plant") or {}).get("state_flags") or r.get("state_flags") or {}).get("reversals", 0),
+                "abnormalKills": ((r.get("plant") or {}).get("state_flags") or r.get("state_flags") or {}).get("teamkills", 0) + ((r.get("plant") or {}).get("state_flags") or r.get("state_flags") or {}).get("selfkills", 0),
             }
             for r in sorted(rows, key=lambda x: (x["date"], x["sid"], x["game_no"], x["round_no"]))
         ],
+    }
+
+
+def stratum_of(rows, key):
+    if key == "adv":
+        rs = [r for r in rows if r.get("adv") is not None and r["adv"] > 0]
+    elif key == "even":
+        rs = [r for r in rows if r.get("adv") is not None and r["adv"] == 0]
+    else:
+        rs = [r for r in rows if r.get("adv") is not None and r["adv"] < 0]
+    n = len(rs)
+    w = sum(1 for r in rs if r["won"])
+    return {"planted": n, "converted": w, "rate": round(w / n, 4) if n else 0.0, "wilson": wilson(w, n)}
+
+
+def compute_state(rows_b, rows_ac):
+    strata = {}
+    for key, label in (("adv", "Cloud9 man advantage at plant"), ("even", "Even players alive at plant"), ("behind", "Cloud9 behind at plant")):
+        strata[key] = {"label": label, "B": stratum_of(rows_b, key), "AC": stratum_of(rows_ac, key)}
+    total = len(rows_b) + len(rows_ac)
+    weights = {
+        k: ((strata[k]["B"]["planted"] + strata[k]["AC"]["planted"]) / total) if total else 0.0
+        for k in strata
+    }
+    std_b = sum(weights[k] * strata[k]["B"]["rate"] for k in strata)
+    std_ac = sum(weights[k] * strata[k]["AC"]["rate"] for k in strata)
+    return strata, weights, std_b, std_ac, (std_b - std_ac) * 100
+
+
+def quantile(values, q):
+    if not values:
+        return None
+    xs = sorted(values)
+    pos = (len(xs) - 1) * q
+    lo = int(math.floor(pos))
+    hi = int(math.ceil(pos))
+    if lo == hi:
+        return xs[lo]
+    return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo)
+
+
+def cluster_bootstrap(rows_b, rows_ac, reps=2000, seed=20261231):
+    """Series-cluster percentile bootstrap for raw and standardised gaps."""
+    rng = random.Random(seed)
+    by_b = defaultdict(list)
+    by_ac = defaultdict(list)
+    for r in rows_b:
+        by_b[r["sid"]].append(r)
+    for r in rows_ac:
+        by_ac[r["sid"]].append(r)
+    units = sorted(set(by_b) | set(by_ac))
+    raw, standard = [], []
+    for _ in range(reps):
+        draw = [rng.choice(units) for _ in units]
+        rb, ra = [], []
+        for u in draw:
+            rb.extend(by_b.get(u, []))
+            ra.extend(by_ac.get(u, []))
+        if not rb or not ra:
+            continue
+        pb = sum(1 for r in rb if r["won"]) / len(rb)
+        pa = sum(1 for r in ra if r["won"]) / len(ra)
+        raw.append((pb - pa) * 100)
+        strata, _, sb, sa, _ = compute_state(rb, ra)
+        if all(strata[k]["B"]["planted"] > 0 and strata[k]["AC"]["planted"] > 0 for k in strata):
+            standard.append((sb - sa) * 100)
+    return {
+        "reps": reps, "seed": seed, "clusterUnit": "series", "units": len(units),
+        "validRaw": len(raw), "validStandardized": len(standard),
+        "rawDifferenceCi95Pp": [round(quantile(raw, 0.025), 1), round(quantile(raw, 0.975), 1)] if raw else None,
+        "standardizedDifferenceCi95Pp": [round(quantile(standard, 0.025), 1), round(quantile(standard, 0.975), 1)] if standard else None,
+        "method": "Series-cluster percentile bootstrap: resample the 13 Cloud9 Lotus series with replacement, keep every B and A+C round in each selected series, recompute direct standardisation. 2,000 draws, seed 20261231. Descriptive; does not remove confounding.",
+    }
+
+
+def leave_one_series_out(rows_b, rows_ac, full_raw, full_std):
+    units = sorted({r["sid"] for r in rows_b} | {r["sid"] for r in rows_ac})
+    rows = []
+    for u in units:
+        rb = [r for r in rows_b if r["sid"] != u]
+        ra = [r for r in rows_ac if r["sid"] != u]
+        if not rb or not ra:
+            continue
+        raw = (sum(1 for r in rb if r["won"]) / len(rb) - sum(1 for r in ra if r["won"]) / len(ra)) * 100
+        strata, _, sb, sa, _ = compute_state(rb, ra)
+        std = (sb - sa) * 100 if all(strata[k]["B"]["planted"] > 0 and strata[k]["AC"]["planted"] > 0 for k in strata) else None
+        sample = rows_b[0] if rows_b else None
+        rows.append({
+            "seriesId": u,
+            "date": next((r["date"] for r in rows_b + rows_ac if r["sid"] == u), None),
+            "opponent": next((r["opponent"] for r in rows_b + rows_ac if r["sid"] == u), None),
+            "bRounds": len(rb), "acRounds": len(ra),
+            "rawGapPp": round(raw, 1),
+            "standardizedGapPp": round(std, 1) if std is not None else None,
+        })
+    raw_vals = [x["rawGapPp"] for x in rows]
+    std_vals = [x["standardizedGapPp"] for x in rows if x["standardizedGapPp"] is not None]
+    impacts = sorted(rows, key=lambda x: abs(x["rawGapPp"] - full_raw), reverse=True)[:3]
+    return {
+        "seriesTested": len(rows),
+        "rawGapRangePp": [min(raw_vals), max(raw_vals)] if raw_vals else None,
+        "standardizedGapRangePp": [min(std_vals), max(std_vals)] if std_vals else None,
+        "rawSignStable": bool(raw_vals) and (all(v < 0 for v in raw_vals) or all(v > 0 for v in raw_vals)),
+        "standardizedSignStable": bool(std_vals) and (all(v < 0 for v in std_vals) or all(v > 0 for v in std_vals)),
+        "mostInfluential": impacts,
+        "series": rows,
+        "method": "Each series is dropped in turn; raw and standardised B - A+C gaps are recomputed. Range and sign stability are a sensitivity check, not a significance test.",
     }
 
 
@@ -311,36 +516,37 @@ def main():
         "passesThreshold": c9_sites["B"]["planted"] >= MIN_ROUNDS and c9_sites["B"]["series"] >= MIN_SERIES,
     }
 
-    def stratum(rows, key):
-        if key == "adv":
-            rs = [r for r in rows if r.get("adv") is not None and r["adv"] > 0]
-        elif key == "even":
-            rs = [r for r in rows if r.get("adv") is not None and r["adv"] == 0]
-        else:
-            rs = [r for r in rows if r.get("adv") is not None and r["adv"] < 0]
-        n = len(rs)
-        w = sum(1 for r in rs if r["won"])
-        return {"planted": n, "converted": w, "rate": round(w / n, 4) if n else 0.0, "wilson": wilson(w, n)}
-
-    strata = {}
-    for key, label in (("adv", "Cloud9 man advantage at plant"), ("even", "Even players alive at plant"), ("behind", "Cloud9 behind at plant")):
-        strata[key] = {
-            "label": label,
-            "B": stratum(c9_sites["B"]["planted"] and [r for r in c9 if r["site"] == "B"] or [], key),
-            "AC": stratum(other_sites, key),
-        }
-    weights = {k: (strata[k]["B"]["planted"] + strata[k]["AC"]["planted"]) / len(c9) for k in strata}
-    std_b = sum(weights[k] * strata[k]["B"]["rate"] for k in strata)
-    std_ac = sum(weights[k] * strata[k]["AC"]["rate"] for k in strata)
+    b_rows = [r for r in c9 if r["site"] == "B"]
+    ac_rows = other_sites
+    strata, weights, std_b, std_ac, std_diff = compute_state(b_rows, ac_rows)
+    raw_diff = (sum(1 for r in b_rows if r["won"]) / len(b_rows) - sum(1 for r in ac_rows if r["won"]) / len(ac_rows)) * 100
+    boot = cluster_bootstrap(b_rows, ac_rows)
+    loo = leave_one_series_out(b_rows, ac_rows, raw_diff, std_diff)
+    replay_changed = 0
+    for r in c9:
+        tid = r["plant"]["team_id"]
+        legacy = r["plant"].get("legacy_alive") or {}
+        if (r.get("alive_plant"), r.get("alive_def")) != (legacy.get(tid), legacy.get(next(t for t in r["teams"] if t != tid))):
+            replay_changed += 1
     round_state = {
-        "definition": "Deaths counted from player-killed-player events before the plant; alive = 5 minus deaths for each side. firstBlood is Cloud9's first kill before the plant; null means no kill before the plant. Kills after the round was won are ignored.",
+        "definition": "Event-sourced replay in feed order: player-killed-player and team/self kills remove the player; player-!killed-player corrections and player-selfrevived-player / player-revived-player add the player back; player-!completed-plantBomb clears a corrected plant. alive = live roster size at the moment of the plant. firstBlood is the attacker team of the first non-reversed enemy kill before the plant; null means no kill before the plant. Kills after the round was won are ignored.",
         "strata": strata,
         "weights": {k: round(weights[k], 4) for k in weights},
         "standardized": {
             "B": {"rate": round(std_b, 4), "planted": len(c9), "converted": round(std_b * len(c9))},
             "AC": {"rate": round(std_ac, 4), "planted": len(other_sites), "converted": round(std_ac * len(other_sites))},
-            "differencePp": round((std_b - std_ac) * 100, 1),
+            "differencePp": round(std_diff, 1),
             "method": "Direct standardisation of B and A+C rates to the pooled alive-at-plant distribution (man advantage / even / behind) across Cloud9's 115 Lotus attack plants. Exploratory; strata are small and rounds within a series are correlated.",
+        },
+        "clusterBootstrap": boot,
+        "leaveOneSeriesOut": loo,
+        "replayAudit": {
+            "plantRounds": len(c9),
+            "roundsWhereReplayDiffersFromFiveMinusKills": replay_changed,
+            "revivesBeforePlant": sum(((r.get("plant") or {}).get("state_flags") or {}).get("revives", 0) for r in c9),
+            "killReversalsBeforePlant": sum(((r.get("plant") or {}).get("state_flags") or {}).get("reversals", 0) for r in c9),
+            "abnormalKillsBeforePlant": sum(((r.get("plant") or {}).get("state_flags") or {}).get("teamkills", 0) + ((r.get("plant") or {}).get("state_flags") or {}).get("selfkills", 0) for r in c9),
+            "orphanReversals": sum((r.get("state_flags") or {}).get("orphanReversals", 0) for r in c9),
         },
         "firstBlood": {
             "B": {"taken": sum(1 for r in c9 if r["site"] == "B" and r.get("first_blood") is True), "withKillBeforePlant": sum(1 for r in c9 if r["site"] == "B" and r.get("first_blood") is not None)},
@@ -356,8 +562,11 @@ def main():
             "Attacking rounds with a completed plant at a site. Conversion = planting team won the round. "
             "Lotus sites assigned by nearest normalised plant coordinate to the Riot minimap site centres "
             "(A right, B centre, C left). Wilson 95% intervals treat rounds as independent; rounds within a "
-            "series are correlated, so intervals are descriptive. Exploratory, not causal; economy and utility are not controlled. "
-            "Round-state fields count player-killed-player events before the plant; see roundState for the alive-at-plant standardisation."
+            "series are correlated, so intervals are descriptive. Alive-at-plant counts are replayed from the "
+            "event stream (game start, kills, self/team kills, revives, reversals) and snapshotted at the plant; "
+            "the legacy 5-minus-kills count is kept only for audit. Sensitivity: series-cluster bootstrap over the "
+            "13 Cloud9 Lotus series (2,000 resamples) and leave-one-series-out gaps. Exploratory, not causal; "
+            "economy and utility are not controlled."
         ),
         "thresholds": {"minRounds": MIN_ROUNDS, "minSeries": MIN_SERIES, "wilsonZ": Z},
         "siteCentres": {"lotus": {k: list(v) for k, v in SITE_CENTRES["lotus"].items()}},

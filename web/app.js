@@ -452,6 +452,14 @@ function renderFinding() {
   const rs = FINDING.roundState;
   const st = rs && rs.strata;
   const std = rs && rs.standardized;
+  const boot = rs && rs.clusterBootstrap;
+  const loo = rs && rs.leaveOneSeriesOut;
+  const audit = rs && rs.replayAudit;
+  const pts = (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+  const ci = (a) => `${a[0].toFixed(1)} to ${a[1] > 0 ? "+" : ""}${a[1].toFixed(1)} pts`;
+  const bootLine = boot ? `<p class="fs-note"><b>Series-cluster bootstrap:</b> ${boot.reps.toLocaleString()} resamples of the ${boot.units} series give the raw gap a 95% interval of ${ci(boot.rawDifferenceCi95Pp)} (${boot.validRaw.toLocaleString()} valid draws) and the standardised gap ${ci(boot.standardizedDifferenceCi95Pp)} (${boot.validStandardized.toLocaleString()} valid). The standardised interval crosses zero: after clustering rounds by series, the residual gap is uncertain. This is a descriptive sensitivity check, not a significance test.</p>` : "";
+  const looLine = loo ? `<p class="fs-note"><b>Leave-one-series-out:</b> dropping each of the ${loo.seriesTested} series in turn keeps both gaps negative — raw ${pts(loo.rawGapRangePp[0])} to ${pts(loo.rawGapRangePp[1])} pts, standardised ${pts(loo.standardizedGapRangePp[0])} to ${pts(loo.standardizedGapRangePp[1])} pts. The largest raw swing comes from dropping ${esc(loo.mostInfluential[0].opponent)} (${esc(loo.mostInfluential[0].date)}): raw ${pts(loo.mostInfluential[0].rawGapPp)}, standardised ${pts(loo.mostInfluential[0].standardizedGapPp)} pts.</p>` : "";
+  const auditLine = audit ? `<p class="fs-note"><b>Event replay audit:</b> replaying the round event stream (kills, self/team kills, revives, reversals) matched the legacy 5-minus-kills alive count on all ${audit.plantRounds} Cloud9 Lotus plants (${audit.roundsWhereReplayDiffersFromFiveMinusKills} differences; ${audit.revivesBeforePlant} revives, ${audit.killReversalsBeforePlant} kill reversals and ${audit.abnormalKillsBeforePlant} abnormal kills before plant).</p>` : "";
   const stateBlock = st && std ? `<div class="finding-state">
       <div class="fs-title">Round state at plant · B vs A+C</div>
       <div class="fs-grid">
@@ -460,6 +468,7 @@ function renderFinding() {
         <div><b>Behind</b><span>B ${st.behind.B.converted}/${st.behind.B.planted} · A+C ${st.behind.AC.converted}/${st.behind.AC.planted}</span></div>
       </div>
       <p>B plants reached a man advantage less often (${st.adv.B.planted} of ${h.planted} vs ${st.adv.AC.planted} of ${comp.planted}). Standardising to the pooled alive-at-plant mix gives <b>B ${pct(std.B.rate, 1)} vs A+C ${pct(std.AC.rate, 1)}</b> (${std.differencePp > 0 ? "+" : ""}${std.differencePp.toFixed(1)} pts): round state explains part of the ${Math.abs(h.differencePp).toFixed(1)}-point raw gap, not all of it.</p>
+      ${bootLine}${looLine}${auditLine}
     </div>` : "";
   el.innerHTML = `
     <div class="finding-kicker"><span class="pulse"></span>Tactical finding · Cloud9 on Lotus</div>
@@ -474,7 +483,7 @@ function renderFinding() {
       </div>
       <div class="confidence">
         <div class="pt">Confidence · exploratory</div>
-        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; economy and utility are not controlled, and alive players are only stratified, not adjusted for economy. This is a review target, not a proven cause.</p>
+        <p>${h.planted} B-site plants across ${h.series} series. Rounds within a series are correlated, so the intervals are descriptive; the cluster bootstrap shows the standardised gap is not distinguishable from zero. Economy and utility are not controlled, and alive players are only stratified, not adjusted for economy. This is a review target, not a proven cause.</p>
       </div>
     </div>
     <div class="finding-links">
@@ -485,7 +494,7 @@ function renderFinding() {
     </div>
     <details>
       <summary>Method &amp; limits</summary>
-      <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Round state:</b> players alive at plant come from kill events before the plant; the table above stratifies rounds by man advantage, even and behind, and standardises to the pooled mix. <b>Not controlled:</b> economy, utility, post-plant positions and map side interactions. Full radar check, round-state table, backtest and limits: docs/validation.md.</p>
+      <p><b>Denominator:</b> Cloud9 attacking rounds with a completed plant at that site in the 19 Cloud9 VCT Americas 2025 series (GRID feed). <b>Numerator:</b> rounds Cloud9 won. Sites are assigned by normalised plant coordinate against Riot's Lotus minimap (A right, B centre, C left). <b>Intervals:</b> Wilson 95% on rounds; rounds in the same series are not independent. <b>Selection:</b> only Cloud9 matches are in the sample, so opponent rates describe opponents in these series only. <b>Round state:</b> alive players are replayed from the event stream (kills, self/team kills, revives, reversals) and snapshotted at the plant, then stratified into man advantage, even and behind and standardised to the pooled mix. <b>Sensitivity:</b> 2,000 series-cluster bootstrap resamples and leave-one-series-out recomputation. <b>Not controlled:</b> economy, utility, post-plant positions and map side interactions. Full radar check, round-state table, bootstrap, sensitivity, backtest and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-site]").forEach((b) => b.addEventListener("click", () => openRounds(b.dataset.openSite, "all")));
   const share = $("#finding-share");
@@ -507,6 +516,11 @@ function briefingTitle(f) {
   return `${esc(f.team)} on ${esc(mapName)} · ${esc(f.label)}: ${o.converted} of ${o.rounds}.`;
 }
 
+function evidenceLine(ev) {
+  if (!ev) return "";
+  return `<div class="ev-line ev-${esc(ev.grade)}"><b>Evidence grade ${esc(ev.grade)} — ${esc(ev.label)}</b><span>${esc((ev.reasons || []).join("; "))}</span></div>`;
+}
+
 function renderBriefing() {
   const el = $("#briefing");
   if (!el) return;
@@ -518,14 +532,14 @@ function renderBriefing() {
   const others = (BRIEFING.top || []).filter((c) => !(c.team === f.team && c.map === f.map && c.metric === f.metric)).slice(0, 3);
   const rows = others.map((c) => {
     const idx = BRIEFING.top.indexOf(c);
-    const co = c.observed, cb = c.baseline;
+    const co = c.observed, cb = c.baseline, ev = c.evidence;
     return `<div class="bo-row">
-      <div><b>${esc(c.team)} · ${esc(c.mapName || DATA?.maps?.[c.map]?.name || c.map)} · ${esc(c.label)}</b><div class="mono">${co.series} series · ${co.games} games · ${esc(c.tier)}</div></div>
+      <div><b>${esc(c.team)} · ${esc(c.mapName || DATA?.maps?.[c.map]?.name || c.map)} · ${esc(c.label)}</b><div class="mono">${co.series} series · ${co.games} games · ${esc(c.tier)}${ev ? ` · <span class="grade grade-${esc(ev.grade)}">Grade ${esc(ev.grade)}</span>` : ""}</div></div>
       <div class="mono">${co.converted}/${co.rounds}</div>
       <div class="mono">${pct(co.rate, 1)} vs ${pct(cb.rate, 1)}</div>
       <div class="mono">${c.gapPp > 0 ? "+" : ""}${c.gapPp.toFixed(1)} pts</div>
       <button type="button" data-open-briefing="${idx}">View ${co.rounds} rounds</button>
-      <div class="bo-note" style="grid-column:1 / -1">${esc(c.note || "")}</div>
+      <div class="bo-note" style="grid-column:1 / -1">${esc(c.note || "")}${ev ? `<div class="bo-evidence"><b>Grade ${esc(ev.grade)} — ${esc(ev.label)}:</b> ${esc((ev.reasons || []).join("; "))}.</div>` : ""}</div>
     </div>`;
   }).join("");
   const inc = BRIEFING.inconclusive;
@@ -534,6 +548,7 @@ function renderBriefing() {
     <div class="finding-kicker"><span class="pulse"></span>Opponent brief · ${BRIEFING.scanned.samples} opponent-map samples scanned</div>
     <h2>${briefingTitle(f)}</h2>
     <p class="finding-deck"><b>${o.converted} of ${o.rounds} (${pct(o.rate, 1)})</b> versus <b>${b.converted} of ${b.rounds} (${pct(b.rate, 1)})</b> across all other opponent samples for the same metric — <b>${gap} points</b>, across ${o.series} series. Wilson 95% CI ${pct(o.wilson[0], 1)}–${pct(o.wilson[1], 1)}.</p>
+    ${evidenceLine(f.evidence)}
     <div class="briefing-grid">
       <div>
         <div class="pt">Review &amp; adjustment</div>
@@ -553,11 +568,11 @@ function renderBriefing() {
     <div class="briefing-others">
       <div class="bo-head">Other eligible signals · scanned ${BRIEFING.scanned.comparisons} comparisons, ${BRIEFING.scanned.eligible} passed sample thresholds</div>
       ${rows}
-      ${inc ? `<div class="bo-inconclusive"><b>Inconclusive · monitor only:</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}</div>` : ""}
+      ${inc ? `<div class="bo-inconclusive"><b>Inconclusive · monitor only:</b> ${esc(inc.sampleLabel)} — ${esc(inc.note)}${inc.evidence ? `<div class="bo-evidence"><b>Grade ${esc(inc.evidence.grade)} — ${esc(inc.evidence.label)}:</b> ${esc((inc.evidence.reasons || []).join("; "))}.</div>` : ""}</div>` : ""}
     </div>
     <details>
       <summary>How this brief was selected</summary>
-      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Full table and limits: docs/validation.md.</p>
+      <p>${esc(BRIEFING.method)} A finding is a review target, not a prediction. The featured row is the highest-ranked eligible comparison with at least three series; its ${o.rounds} contributing rounds are listed and filtered in the modal. Thresholds: at least ${BRIEFING.thresholds.minRounds} rounds (or ${BRIEFING.thresholds.minPlants} opponent plants for retake rate) and at least ${BRIEFING.thresholds.minSeries} series. Grade B needs at least 3 series, 30 denominator rounds, a leave-one-series-out gap that keeps its sign, and a Wilson 95% CI that excludes the pooled baseline; Grade C passes thresholds but misses a B check; Grade D is below threshold. Grade A is reserved for held-out validation and is not awarded here. Full table and limits: docs/validation.md.</p>
     </details>`;
   el.querySelectorAll("[data-open-briefing]").forEach((btn) => btn.addEventListener("click", () => {
     const key = btn.dataset.openBriefing;
@@ -599,6 +614,11 @@ function renderBriefingModal() {
   const mapName = DATA?.maps?.[f.map]?.name || f.map;
   $("#modal-title").textContent = `${f.team} on ${mapName} · ${f.label}`;
   $("#modal-sub").textContent = `${o.converted} of ${o.rounds} (${pct(o.rate, 1)}) · baseline ${b.converted} of ${b.rounds} (${pct(b.rate, 1)}) · ${o.series} series · sorted newest first.`;
+  const evEl = $("#modal-evidence");
+  if (evEl) {
+    if (f.evidence) { evEl.hidden = false; evEl.className = `modal-evidence ev-${f.evidence.grade}`; evEl.innerHTML = `<b>Evidence grade ${esc(f.evidence.grade)} — ${esc(f.evidence.label)}</b><span>${esc((f.evidence.reasons || []).join("; "))}</span>`; }
+    else { evEl.hidden = true; evEl.innerHTML = ""; }
+  }
   const tabs = [["all", `All ${f.rounds.length}`]];
   if (f.metric === "attack_plant_rate") tabs.push(["yes", `Planted ${o.converted}`], ["no", `No plant ${o.rounds - o.converted}`]);
   else tabs.push(["won", `Won ${o.converted}`], ["lost", `Lost ${o.rounds - o.converted}`]);
@@ -625,6 +645,8 @@ function renderModal() {
   if (!modal) return;
   if (!MODAL) { modal.hidden = true; return; }
   if (MODAL.kind === "briefing") { renderBriefingModal(); return; }
+  const evEl = $("#modal-evidence");
+  if (evEl) { evEl.hidden = true; evEl.innerHTML = ""; }
   if (!FINDING) { modal.hidden = true; return; }
   const L = FINDING.lotus;
   const site = MODAL.site;

@@ -16,7 +16,7 @@ The landing page opens on a concrete, auditable post-plant gap rather than a gen
 
 ![Sightline landing page with the Lotus B-site finding](docs/screenshots/finding.png)
 
-The finding card, every count and every site card open the contributing rounds, with series, game, round, GRID round ID and the players alive at the plant. The round-state check matters: B plants reached a man advantage less often (5 of 24 versus 44 of 91), and standardising to the pooled alive-at-plant mix narrows the gap from −25.4 to **−12.7 points** (B 53.4% versus A + C 66.0%). The rest persists in the even-player cell (B 4/14 versus A + C 15/23), but the cells are small. It is explicitly exploratory: rounds inside a series are correlated, and economy, utility, positions and opponent quality are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
+The finding card, every count and every site card open the contributing rounds, with series, game, round, GRID round ID and the players alive at the plant. Alive counts are replayed from the round's event stream and snapshotted at the plant; the replay matches the legacy 5-minus-kills count on all 115 Cloud9 Lotus plants. The round-state check matters: B plants reached a man advantage less often (5 of 24 versus 44 of 91), and standardising to the pooled alive-at-plant mix narrows the gap from −25.4 to **−12.7 points** (B 53.4% versus A + C 66.0%). A series-cluster bootstrap (13 series, 2,000 resamples) gives the raw gap a 95% interval of **−45.6 to −1.5 points** and the standardised gap **−40.8 to +3.7 points**; leave-one-series-out keeps both gaps negative (−31.1 to −19.4 raw, −18.1 to −6.4 standardised). The residual is therefore fragile: it points to the even-player cell (B 4/14 versus A + C 15/23) as a review target, not an established effect. Economy, utility, positions and opponent quality are not controlled. Full method, radar validation across all 10 maps, the holdout backtest (including the defense target that got worse) and limits are in [docs/validation.md](docs/validation.md).
 
 ## The opponent brief
 
@@ -24,7 +24,7 @@ Below the Lotus finding, a small findings engine scans every opponent-map sample
 
 > **NRG plant Lotus in 27 of 30 attack rounds.** That is 90.0% versus 66.3% across 457 other opponent attack rounds (+23.7 points), across 3 series, Wilson 95% CI 74.4–96.5%. Their post-plant conversion is ordinary (17/27, 63.0%), so the review target is pre-plant map control and retake utility, not panic about their post-plant.
 
-The brief includes the recommendation, a falsification condition, the top other eligible signals — MIBR's 6/22 Lotus attack win rate, MIBR's 21/24 Pearl plant rate and Sentinels' 10/18 Lotus retake rate — and one explicitly inconclusive row (G2 Esports on Abyss, 8/11 retakes in one series) that is marked monitor-only. Every eligible row opens its contributing rounds with series, game, round and GRID round ID, filterable to the numerator or denominator slice. The featured brief also has a shareable link (`#briefing=nrg-lotus`).
+The brief includes the recommendation, a falsification condition, the top other eligible signals — MIBR's 6/22 Lotus attack win rate, MIBR's 21/24 Pearl plant rate and Sentinels' 10/18 Lotus retake rate — and one explicitly inconclusive row (G2 Esports on Abyss, 8/11 retakes in one series) that is marked monitor-only. Each of the five rows carries an evidence grade (B, C, C, C, D) with the checks behind it: series count, denominator rounds, leave-one-series-out sign stability and whether the Wilson interval clears the pooled baseline. Only the featured NRG row reaches grade B; nothing in this observational scan reaches grade A. Every eligible row opens its contributing rounds with series, game, round and GRID round ID, filterable to the numerator or denominator slice. The featured brief also has a shareable link (`#briefing=nrg-lotus`).
 
 ![Sightline opponent brief with ranked opponent-specific findings](docs/screenshots/opponent-brief.png)
 
@@ -37,8 +37,8 @@ The brief includes the recommendation, a falsification condition, the top other 
 - **Conversion metrics** per opponent / map / side: attack win rate and plant rate, plant tempo measured from barrier drop after the buy phase, post-plant conversion, defense retake rate, first-blood rate and win-after-first-blood, with the Cloud9 baseline on the same map for comparison.
 - **Scout reads** generated from the numbers (plant tempo, post-plant, first blood, hottest cluster), not from an LLM.
 - **Coach's next move**: compares the opponent's splits with Cloud9 on the same map and turns any five-point gap into a specific practice action, tied to the heatmap layer a coach should open. Each gap shows the actual counts and a Wilson 95% interval; small samples and overlapping intervals are labelled as prompts, not findings.
-- **Site-level post-plant finding**: plant coordinates are assigned to Lotus A/B/C centres; counts, Wilson 95% intervals and the contributing round IDs are published in `web/data/site_conversion.json` and rendered on the landing page.
-- **Opponent findings engine**: scans opponent-map samples across five metrics, applies minimum-sample thresholds, compares each against the pooled baseline from other samples, ranks by gap × sample factor and publishes the round IDs. The featured row needs at least three series; low-sample rows are labelled low-confidence or inconclusive.
+- **Site-level post-plant finding**: plant coordinates are assigned to Lotus A/B/C centres; counts, Wilson 95% intervals, event-replayed alive-at-plant strata, direct standardisation, series-cluster bootstrap and leave-one-series-out checks are published in `web/data/site_conversion.json` and rendered on the landing page.
+- **Opponent findings engine**: scans opponent-map samples across five metrics, applies minimum-sample thresholds, compares each against the pooled baseline from other samples, ranks by gap × sample factor and publishes the round IDs. The featured row needs at least three series; low-sample rows are labelled low-confidence or inconclusive. Each shown row is graded B/C/D with explicit checks, and the scan never awards grade A because it has no held-out or pre-registered test.
 - **Holdout backtest**: a chronological future-series test checks whether a team's earlier plant rate predicts its next series better than the league baseline. Attack plant rate beat the baseline (MAE 10.6 vs 14.8 points, better on 29/37 held-out team-map series); attack win rate (+0.4%) and defense (-9.9%) did not, so the app treats plant-rate gaps as a soft prior, not a prediction. The method and examples are in the coach panel and `web/data/backtest.json`.
 - **Copy-ready brief**: a plain-text timeout card with the three numbers that matter, the practice priorities and the heat zone callout.
 - **Shareable state**: team, map, side and layer live in the URL hash, so a coach can paste a link to a specific card. `#finding=lotus-b` opens the B-site contributing rounds directly.
@@ -63,13 +63,16 @@ The brief includes the recommendation, a falsification condition, the top other 
 # 1. rebuild the aggregate data from a local grid-data clone (needs zstandard, Pillow)
 python3 pipeline/build_scout.py
 
-# 2. rebuild the chronological holdout backtest
+# 2. rebuild the Lotus site finding, event-replay audit, bootstrap and sensitivity checks
+STL_DATA_DIR=../grid-data python3 pipeline/site_conversion.py
+
+# 3. rebuild the chronological holdout backtest
 python3 pipeline/backtest.py
 
-# 3. rebuild the opponent findings engine
+# 4. rebuild the opponent findings engine
 STL_DATA_DIR=../grid-data python3 pipeline/opponent_findings.py
 
-# 4. serve the static site
+# 5. serve the static site
 python3 -m http.server 8100 --directory web
 # open http://127.0.0.1:8100
 ```

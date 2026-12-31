@@ -26,7 +26,7 @@ The finding is explorable in the app. The landing page shows the summary; the co
 
 ### Round-state check
 
-The raw gap mixes entry and post-plant play: a plant made with fewer players alive is harder to convert. To separate the two, `pipeline/site_conversion.py` counts `player-killed-player` events before the plant for each side (`alive = 5 - deaths`), snapshots them at the plant, and records which side took the first kill before the plant. Events after the round was won are ignored. Rounds are then split by the player count at the plant.
+The raw gap mixes entry and post-plant play: a plant made with fewer players alive is harder to convert. To separate the two, `pipeline/site_conversion.py` replays each round's event stream in feed order and snapshots each team's living roster at the plant. `game-started-round` seeds the ten player IDs; `player-killed-player`, `player-selfkilled-player` and `player-teamkilled-player` remove the victim; `player-!killed-player` corrections, `player-selfrevived-player` and `player-revived-player` add the player back, and a reversed kill is removed from the first-blood log. Events after the plant are ignored for the snapshot. The legacy `5 - deaths` count is kept only as an audit column.
 
 | State at plant | B site | A + C |
 |---|---:|---:|
@@ -40,6 +40,16 @@ B plants reached the plant with a man advantage less often: 5 of 24 (20.8%) vers
 
 This is a stratification, not a causal adjustment. The B cells are 5, 14 and 5 rounds; Wilson intervals are wide; economy, utility, positions, opponent quality and round-clock context are not controlled. The finding is therefore framed as a review target: "B converts 10 of 24, 25 points below A + C; about half survives alive-player standardisation" — not as proof that B is the cause of the losses.
 
+### Series sensitivity
+
+Because rounds inside a series share a map, opponent, patch and stretch of form, `pipeline/site_conversion.py` adds two checks that resample or drop whole series rather than rounds:
+
+- **Series-cluster bootstrap.** Resample the 13 Cloud9 Lotus series with replacement (2,000 draws, seed 20261231), keep every B and A + C round in each selected series, and recompute direct standardisation. The raw gap's 95% percentile interval is **−45.6 to −1.5 points** (2,000 valid draws); the standardised gap's is **−40.8 to +3.7 points** (1,974 valid draws). The standardised interval crosses zero: after clustering by series, the residual gap is not distinguishable from zero. The raw interval only just excludes zero.
+- **Leave-one-series-out.** Drop each of the 13 series in turn and recompute both gaps. The raw gap stays negative across all 13 drops, ranging **−31.1 to −19.4 points**; the standardised gap also stays negative, ranging **−18.1 to −6.4 points**. The largest raw swing comes from dropping MIBR on 2025-04-07 (raw −19.4, standardised −9.9 points); NRG on 2025-01-18 and Evil Geniuses on 2025-07-27 both give the widest raw gap (−31.1 points).
+- **Replay audit.** Event-sourced replay reproduces the legacy `5 - deaths` alive count on all 115 Cloud9 Lotus plant rounds (0 differences). Before the plant there are 0 revives, 0 reversed kills and 0 self/team kills in these 115 rounds, so the event-replay path is exercised but the legacy count is not corrected in this sample.
+
+The bootstrap and sensitivity checks are descriptive, not significance tests. They make the uncertainty visible: the raw B-site gap is the sturdier signal, while the standardised residual is fragile and should be read as a prompt to review the even-player rounds, not as an established effect.
+
 ### Wilson interval
 
 For `k` conversions out of `n` rounds, the interval uses `z = 1.959963984540054`:
@@ -48,7 +58,7 @@ For `k` conversions out of `n` rounds, the interval uses `z = 1.959963984540054`
 \frac{\hat p + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}
 \]
 
-The interval treats rounds as independent. Rounds inside one series share a map, opponent, patch and stretch of form, so the interval is descriptive, not a formal cluster-robust confidence statement.
+The interval treats rounds as independent. Rounds inside one series share a map, opponent, patch and stretch of form, so the interval is descriptive, not a formal cluster-robust confidence statement. The series-cluster bootstrap and leave-one-series-out checks above are the cluster-aware sensitivity; even they remain descriptive.
 
 ### Thresholds
 
@@ -107,6 +117,25 @@ Each sample's rate is compared with the pooled rate from all other opponent-map 
 
 These are descriptive, exploratory review targets, not causal claims or match predictions. Economy, composition, opponent quality and round context are not controlled; thresholds and multiple comparisons were not adjusted with a formal significance test. Every brief carries a falsification condition and its contributing round IDs. The JSON is `web/data/findings.json`, written without raw events.
 
+### Evidence grades in the brief
+
+Each brief row carries an evidence grade so five signals are not read as equally strong:
+
+| Grade | Rule | Rows in this scan |
+|---|---|---:|
+| A | Pre-registered or held-out validation with independent coding | 0 (reserved; not awarded by this scan) |
+| B | At least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, Wilson 95% CI excludes the pooled baseline | 1 |
+| C | Passes sample thresholds but misses at least one B check | 3 |
+| D | Below the sample threshold; monitor only | 1 |
+
+- **B — NRG Lotus attack plant rate:** 27/30 (90.0%) vs 303/457 (66.3%), +23.7 points; leave-one-series-out +17.9 to +28.1 points; Wilson 95% CI 74.4–96.5% clears the 66.3% baseline.
+- **C — MIBR Lotus attack win rate:** 6/22 (27.3%) vs 50.7%, −23.5 points; 2 series; leave-one-series-out −38.2 to −15.0 points; Wilson CI clears the baseline, but the series count misses the B rule.
+- **C — MIBR Pearl attack plant rate:** 21/24 (87.5%) vs 66.7%, +20.8 points; 2 series; leave-one-series-out +8.3 to +33.3 points; Wilson CI clears, series count misses.
+- **C — Sentinels Lotus defense retake rate:** 10/18 (55.6%) vs 31.9%, +23.6 points; 2 series; leave-one-series-out +1.4 to +45.9 points; Wilson CI clears, series count misses.
+- **D — G2 Esports Abyss retake rate:** 8/11 (72.7%) vs 31.9%, 1 series and 11 opponent plants; shown only as monitor-only.
+
+The five rows are the featured brief, the next three ranked eligible comparisons and the top monitor-only row. Only these five graded rows are published in `findings.json`; the other 16 eligible comparisons are reproducible by running the pipeline, not stored in the shipped JSON. Grade B is the ceiling here because nothing in this observational scan is a held-out or pre-registered test.
+
 ## Attribution and data terms
 
 - **Match data:** GRID official VALORANT event feed, accessed through the Cloud9 / JetBrains hackathon starter repository. Raw feed files stay in the local hackathon workspace and are not committed to the public site. The site publishes aggregates and per-round audit rows (series, date, game, round, plant coordinate, won/lost) derived from that feed for the hackathon submission.
@@ -117,8 +146,8 @@ These are descriptive, exploratory review targets, not causal claims or match pr
 
 1. **Only Cloud9 matches.** Every rate describes Cloud9 and the opponents Cloud9 happened to face in these 19 series. It is not a league-average baseline and says nothing about teams absent from the sample.
 2. **One stage, one patch window.** 2025 VCT Americas. Meta, map pool and team form move; the numbers are historical, not live.
-3. **Exploratory, not causal.** We looked across maps and sites before settling on Lotus B. The 24 B-site plants are a small slice, and the Wilson interval spans roughly 24% to 61%. Players alive at the plant are recorded and stratified above, which narrows the gap from −25.4 to −12.7 points; economy, utility, chase positions, round-clock context and opponent quality are not controlled.
-4. **Correlated rounds.** Rounds within a series are not independent draws. Intervals and counts are descriptive; a formal claim would need a cluster-aware model with more series.
+3. **Exploratory, not causal.** We looked across maps and sites before settling on Lotus B. The 24 B-site plants are a small slice, and the Wilson interval spans roughly 24% to 61%. Players alive at the plant are replayed from the event stream and stratified above; that narrows the raw gap from −25.4 to −12.7 points, but the series-cluster bootstrap interval for the standardised gap crosses zero. Economy, utility, chase positions, round-clock context and opponent quality are not controlled.
+4. **Correlated rounds.** Rounds within a series are not independent draws. Wilson intervals and counts are descriptive; the series-cluster bootstrap (13 series, 2,000 resamples) and leave-one-series-out checks show the raw gap is negative under every drop, while the standardised residual is fragile. A stronger claim would need a cluster-aware model with more series.
 5. **Round-ending edge cases.** Three rounds have no winner recorded; plants with missing or out-of-frame coordinates are dropped rather than guessed.
 6. **What is deliberately not claimed.** No causal explanation of why B fails, no prediction for future matches, no claim that the opponent rate is a control group, and no claim that the 25.4-point gap would repeat on a new patch.
 
@@ -137,8 +166,8 @@ STL_DATA_DIR=../grid-data python pipeline/build_scout.py
 
 ## Files
 
-- `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows, and `roundState` (alive-at-plant strata, standardised rates, first-kill counts).
-- `web/data/findings.json` — ranked opponent briefs, pooled baselines, thresholds, scan counts and contributing round rows.
+- `web/data/site_conversion.json` — headline, per-site aggregates, thresholds, site centres, contributor round rows, and `roundState` (event-replayed alive-at-plant strata, standardised rates, series-cluster bootstrap, leave-one-series-out sensitivity, replay audit and first-kill counts).
+- `web/data/findings.json` — ranked opponent briefs with evidence grades, pooled baselines, thresholds, scan counts and contributing round rows.
 - `docs/screenshots/opponent-brief.png` — the featured NRG Lotus opponent brief.
 - `pipeline/opponent_findings.py` — opponent-map scan, baseline comparison, ranking and JSON writer.
 - `web/data/backtest.json` — holdout targets, MAE, baseline comparisons and example predictions.

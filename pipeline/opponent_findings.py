@@ -133,6 +133,45 @@ def summarize(rows, spec):
     }
 
 
+def grade_evidence(obs, base, sample_rows, spec, gap):
+    """Grade one comparison with explicit, reproducible rules.
+
+    B is the top grade this observational scan can award: at least three
+    series, at least 30 denominator rounds, a leave-one-series-out gap that
+    keeps its sign, and a Wilson 95% interval that clears the baseline rate.
+    C is limited descriptive evidence (passes thresholds, misses a B check).
+    D is reserved for the below-threshold monitor row.
+    """
+    loo = []
+    for sid in obs["seriesIds"]:
+        sub = [r for r in sample_rows if r["seriesId"] != sid]
+        if sub:
+            s = summarize(sub, spec)
+            loo.append((s["rate"] - base["rate"]) * 100)
+    loo_range = [round(min(loo), 1), round(max(loo), 1)] if loo else None
+    sign = 1 if gap > 0 else -1
+    sign_stable = bool(loo) and all((g > 0 and sign > 0) or (g < 0 and sign < 0) for g in loo)
+    clears = obs["wilson"][0] > base["rate"] if gap > 0 else obs["wilson"][1] < base["rate"]
+    reasons = [
+        f"{obs['series']} series",
+        f"{obs['rounds']} denominator rounds",
+        f"leave-one-series-out {'keeps the sign' if sign_stable else 'changes sign'} ({loo_range[0]:+.1f} to {loo_range[1]:+.1f} pts)" if loo_range else "leave-one-series-out unavailable",
+        f"Wilson 95% CI {'clears' if clears else 'overlaps'} the {base['rate']*100:.1f}% pooled baseline",
+    ]
+    if obs["series"] >= 3 and obs["rounds"] >= 30 and sign_stable and clears:
+        grade, label = "B", "Moderate descriptive evidence"
+    else:
+        grade, label = "C", "Limited descriptive evidence"
+    return {
+        "grade": grade, "label": label, "reasons": reasons,
+        "checks": {
+            "series": obs["series"], "rounds": obs["rounds"],
+            "wilsonClearsBaseline": clears, "leaveOneSeriesOutSignStable": sign_stable,
+            "leaveOneSeriesOutRangePp": loo_range,
+        },
+    }
+
+
 def main():
     maps = load_maps()
     rows = list(csv.DictReader(open(DATA_DIR / "val" / "series.csv", newline="")))
@@ -180,6 +219,7 @@ def main():
                 "label": spec["label"], "what": spec["what"],
                 "observed": obs, "baseline": base, "gapPp": round(gap * 100, 1),
                 "score": round(score, 2),
+                "evidence": grade_evidence(obs, base, rows_, spec, gap),
             })
         # Keep track of low-sample notable cases for the inconclusive row.
     comparisons.sort(key=lambda x: x["score"], reverse=True)
@@ -220,7 +260,7 @@ def main():
         featured["sampleLabel"] = f"{display_team(featured['team'])} on {maps[featured['map']]['name']}"
         if featured["metric"] == "defense_retake_rate":
             featured["recommendation"] = (
-                f"When preparing Lotus attack against Sentinels, plan the post-plant around their retake: "
+                f"When preparing {maps[featured['map']]['name']} attack against {display_team(featured['team'])}, plan the post-plant around their retake: "
                 f"they won {featured['observed']['converted']} of {featured['observed']['rounds']} retakes "
                 f"({featured['observed']['rate']*100:.1f}%), versus {featured['baseline']['rate']*100:.1f}% "
                 f"across other opponent planted-against-defense rounds. Hold one recon/smoke or ultimate for the "
@@ -312,7 +352,12 @@ def main():
             cand = {"team": display_team(team), "map": map_slug, "mapName": maps[map_slug]["name"],
                     "side": "defense", "metric": "defense_retake_rate", "label": spec["label"],
                     "observed": obs, "baseline": base, "gapPp": round(gap, 1),
-                    "tier": "inconclusive", "sampleLabel": f"{display_team(team)} on {maps[map_slug]['name']}"}
+                    "tier": "inconclusive", "sampleLabel": f"{display_team(team)} on {maps[map_slug]['name']}",
+                    "evidence": {
+                        "grade": "D", "label": "Inconclusive, monitor only",
+                        "reasons": [f"{obs['series']} series (below {MIN_SERIES}-series rule)", f"{obs['rounds']} opponent plants (below {MIN_PLANTS}-plant rule)"],
+                        "checks": {"series": obs["series"], "rounds": obs["rounds"]},
+                    }}
             if low_note is None or abs(gap) > abs(low_note["gapPp"]):
                 low_note = cand
     if low_note:
@@ -331,6 +376,12 @@ def main():
             "ranking is |gap in points| x sqrt(min(denominator, 60)). Exploratory, descriptive, not causal."
         ),
         "thresholds": {"minRounds": MIN_ROUNDS, "minPlants": MIN_PLANTS, "minSeries": MIN_SERIES},
+        "evidenceScale": {
+            "A": "Reserved for pre-registered or held-out validation with independent coding; not awarded by this scan.",
+            "B": "Moderate descriptive evidence: at least 3 series, at least 30 denominator rounds, leave-one-series-out gap keeps its sign, and Wilson 95% CI excludes the pooled baseline rate.",
+            "C": "Limited descriptive evidence: passes the minimum sample rules but misses at least one Grade B check.",
+            "D": "Inconclusive: below the minimum sample threshold; monitor only, do not act.",
+        },
         "scanned": {"samples": len(samples), "comparisons": scanned, "eligible": len(comparisons)},
         "featured": featured,
         "top": top,

@@ -182,6 +182,22 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 .finding-state .fs-grid span{display:block;font-family:var(--mono);font-size:10px;color:#9fb39f;line-height:1.4}
 .finding-state p{margin:8px 0 0;font-size:11.5px;line-height:1.55;color:#aebcb1;max-width:1000px}
 .finding-state p b{color:#f1f7ea}
+.finding-state p.fs-note{border-left:2px solid #31452f;padding-left:8px;color:#9fb3a2}
+.ev-line{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid #3c4d3a;background:#101a12;padding:7px 10px;border-radius:0 6px 6px 0;margin:0 0 10px;font-size:11px;line-height:1.5}
+.ev-line b{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:#dce8d6}
+.ev-line span{color:#9fb3a2}
+.ev-B{border-left-color:var(--lime)}
+.ev-B b{color:var(--lime)}
+.ev-C{border-left-color:var(--amber)}
+.ev-C b{color:var(--amber)}
+.ev-D{border-left-color:#6f8376}
+.ev-D b{color:#a9bca6}
+.grade{font-family:var(--mono);font-size:9px;letter-spacing:.04em;padding:1px 4px;border-radius:3px;border:1px solid #3b4d36;background:#131d14}
+.grade-B{color:var(--lime);border-color:#425a34}
+.grade-C{color:var(--amber);border-color:#5a4a32}
+.grade-D{color:#a9bca6}
+.briefing-others .bo-evidence{margin-top:4px;font-size:10.5px;line-height:1.5;color:#8fa393}
+.briefing-others .bo-evidence b{color:#c6d6c2;font-weight:600}
 /* contributing rounds modal */
 .modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:22px}
 .modal[hidden]{display:none}
@@ -193,6 +209,15 @@ h2{font-family:"Iowan Old Style",Georgia,serif;font-size:25px;font-weight:500;le
 #modal-close{background:#19231c;border:1px solid #3a4b3a;color:#dbe7d9;width:30px;height:30px;border-radius:6px;font-size:19px;line-height:1;cursor:pointer}
 #modal-close:hover{border-color:var(--lime);color:var(--lime)}
 .modal-sub{font-size:12px;color:#aebdb2;line-height:1.5;margin:8px 0 10px}
+.modal-evidence{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;border-left:3px solid #3c4d3a;background:#0e1613;padding:6px 9px;border-radius:0 6px 6px 0;margin:0 0 9px;font-size:11px;line-height:1.45}
+.modal-evidence[hidden]{display:none}
+.modal-evidence b{font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:#dce8d6}
+.modal-evidence span{color:#9fb3a2}
+.modal-evidence.ev-B{border-left-color:var(--lime)}
+.modal-evidence.ev-B b{color:var(--lime)}
+.modal-evidence.ev-C{border-left-color:var(--amber)}
+.modal-evidence.ev-C b{color:var(--amber)}
+.modal-evidence.ev-D b{color:#a9bca6}
 .modal-tabs{display:flex;gap:6px;margin-bottom:9px;flex-wrap:wrap}
 .modal-tabs button{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;background:#151e19;border:1px solid #344437;color:#b8c9b9;border-radius:4px;padding:5px 8px;cursor:pointer}
 .modal-tabs button.on{background:var(--lime);border-color:var(--lime);color:#11160b;font-weight:800}
